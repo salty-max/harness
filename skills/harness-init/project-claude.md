@@ -24,6 +24,9 @@ theirs.
   the files, `docs/decisions.md` keeps the rulings, git keeps the history.
 - No tagline, no enthusiasm, no « we », no emoji. The rules list has no bold
   run-ins: a rule's first words carry it.
+- A slogan from the pitch or a design document (« Software pixels, GPU
+  glass », « C knows no rule ») is restated as a plain sentence: what the code
+  does and why. The owner reads a slogan as generated prose.
 
 ## Its shape
 

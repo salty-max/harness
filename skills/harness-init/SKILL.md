@@ -1,6 +1,6 @@
 ---
 name: harness-init
-description: Start a new project from its pitch, or put the harness into a repository that lacks it. Use it, without being asked to, when the user describes or pitches a project to build (what it is, its stack, its platforms, its game) in an empty folder, a folder with no harness.toml above it, or a git repository with no harness.toml; run its pitch flow then (a local repository with git, a stack skeleton with one test and a passing check, the light harness, a CLAUDE.md written for the project, a README, docs/decisions.md, a first local commit, GitHub only on the user's go). Use it too when the user asks for the harness, its hooks, the light or full profile, the board or the review gates in a repository or a folder of repositories that lacks them, in the WoW family or outside it. Not for work inside a project that already has a harness.toml: that project's own CLAUDE.md governs.
+description: Start a new project from its pitch, or put the harness into a repository that lacks it. Use it, without being asked to, when the user describes or pitches a project to build (what it is, its stack, its platforms, its game) in an empty folder, a folder with no harness.toml above it, or a git repository with no harness.toml; run its pitch flow then (a local repository with git, a stack skeleton with one test and a passing check, the light harness, a CLAUDE.md written for the project, a README, docs/decisions.md, a first local commit, GitHub only on the user's go, then the session as the project's dispatch). Use it too when the user asks for the harness, its hooks, the light or full profile, the board or the review gates in a repository or a folder of repositories that lacks them, in the WoW family or outside it. Not for work inside a project that already has a harness.toml: that project's own CLAUDE.md governs.
 ---
 
 # The harness in a project
@@ -159,8 +159,16 @@ skeleton, the harness); the session writes what must be the project's own
    package's, the folder's and the remote's), the stack (`bun $HARNESS/new.ts x`
    with no `--stack` lists them: `ts`, TypeScript on bun; `c`, C17 with CMake), the
    C prefix if any, the kind (game, engine, tool, site), whether it builds on
-   someone else's work, what sizes it, its platforms. The folder is
-   `~/code/<name>`; the GitHub owner the remote will name is `gh api user
+   someone else's work, what sizes it, its platforms. The folder is the
+   session's own working folder when it is empty, or the top folder of an
+   empty repository, with no `harness.toml` in it or above it, because that is
+   where the session and the children it opens work (a repository that holds
+   code already takes the retrofit above, not a pitch); otherwise
+   `~/code/<name>`. In the session's own folder the name is the folder's
+   basename when that is a valid slug; when it isn't (`My Game`), the name
+   question below offers slugs and says the folder keeps its own name. The
+   commands from step 6 on run in the project's folder (`cd <folder>`). The
+   GitHub owner the remote will name is `gh api user
    --jq .login` (a read: nothing is created). Read the owner's global `~/.claude/CLAUDE.md` and one model
    from `project-claude.md` beside this file.
 2. **Ask** only what the pitch leaves open, in one call of the question tool
@@ -177,8 +185,8 @@ skeleton, the harness); the session writes what must be the project's own
 3. **Lay it**, a dry run first:
 
    ```bash
-   (cd $HARNESS && bun new.ts ~/code/<name> --stack <stack> [--name n] [--prefix p] --dry-run)
-   (cd $HARNESS && bun new.ts ~/code/<name> --stack <stack> [--name n] [--prefix p])
+   (cd $HARNESS && bun new.ts <folder> --stack <stack> [--name n] [--prefix p] --dry-run)
+   (cd $HARNESS && bun new.ts <folder> --stack <stack> [--name n] [--prefix p])
    ```
 
    It makes the folder and `git init -b main` (no remote), writes the stack's
@@ -196,7 +204,7 @@ skeleton, the harness); the session writes what must be the project's own
      repository).
    For ts, `bun run format` (Markdown is in `.prettierignore`: prose keeps its
    wrap).
-5. **Look**: `(cd $HARNESS && bun doctor.ts ~/code/<name>)` says nothing is
+5. **Look**: `(cd $HARNESS && bun doctor.ts <folder>)` says nothing is
    wrong. No reviewer round for this commit: the skeleton is the harness's,
    tested there, and the rest is prose; read CLAUDE.md once more against
    `project-claude.md` instead.
@@ -216,6 +224,17 @@ skeleton, the harness); the session writes what must be the project's own
    main ». Only on that answer: `gh repo create <name> --private --source .
    --remote origin`, then `git push -u origin main` (by name). The pre-push
    hook wants the stamp from step 7.
+9. **Become the project's dispatch**, without being asked, when the project
+   is the session's own folder: the session that set it up knows its pitch and
+   its rulings, so it is the opener of everything after. Follow the `child`
+   skill's « `/child` alone: the dispatch »: say in a line that this session
+   is the dispatch now, and from then on every new task the user asks here is
+   opened as a child. That section's model rule holds: a dispatch off Sonnet
+   says so in the same line and asks the user to switch. When the project went
+   to `~/code/<name>`, this session's folder is not the project's, so its
+   children would open in the wrong place: say instead that the project's
+   dispatch is the first session the user opens in `~/code/<name>`, and that
+   `/child` there makes it one.
 
 **The stack contract**, for a stack that has no folder yet: a folder
 `templates/stacks/<stack>/` in the harness repository with `stack.json`
