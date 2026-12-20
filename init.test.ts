@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { check, standing, stamped, sync, unstamped, VENDORED } from "./harness-sync";
 import { AGENTS, DEFAULT_FLAGS, detectCheck, fill, flagsOf, frontmatter, lackedGate, lackedRules, lackedSessionGate, parseArgs, renderSection, renderToml, ruleNames, sessionGate, withAsks, withHooks, withIgnore, withSection } from "./init";
 import { parseConfig } from "./config";
-import { agentProblems, hookProblems, problems, staleSection } from "./doctor";
+import { agentProblems, hookProblems, problems, profileProblems, staleSection } from "./doctor";
 import { scopedRoot, useBoardGuard } from "./testing";
 
 useBoardGuard();
@@ -159,13 +159,22 @@ describe("init: the section follows the config", () => {
 
   test("a block is kept when its switch is on, its inverse when off, and the markers leave no trace", () => {
     const t = "a\n{{#lock}}\nL on\n{{/lock}}\n{{^lock}}\nL off\n{{/lock}}\n{{#worktrees}}\nW on\n{{/worktrees}}\nz {{TOOLS}}/x {{RULES}}\n";
-    expect(fill(t, "kit", "R.md", { lock: true, worktrees: false, opener: false })).toBe("a\nL on\nz kit/x R.md\n");
-    expect(fill(t, "kit", "R.md", { lock: false, worktrees: true, opener: false })).toBe("a\nL off\nW on\nz kit/x R.md\n");
+    expect(fill(t, "kit", "R.md", { lock: true, worktrees: false, opener: false, light: false })).toBe("a\nL on\nz kit/x R.md\n");
+    expect(fill(t, "kit", "R.md", { lock: false, worktrees: true, opener: false, light: false })).toBe("a\nL off\nW on\nz kit/x R.md\n");
     expect(() => fill("{{#nope}}\nx\n{{/nope}}\n", "k", "r")).toThrow("no switch");
   });
 
+  test("a block may hold blocks of other switches, settled outside in; one of its own name or an unmatched marker throws", () => {
+    const t = "a\n{{#opener}}\nO\n{{^light}}\nfull\n{{/light}}\n{{#light}}\nlight\n{{/light}}\n{{/opener}}\nz\n";
+    const f = (opener: boolean, light: boolean) => fill(t, "k", "r", { ...DEFAULT_FLAGS, opener, light });
+    expect(f(true, false)).toBe("a\nO\nfull\nz\n");
+    expect(f(true, true)).toBe("a\nO\nlight\nz\n");
+    expect(f(false, true)).toBe("a\nz\n");
+    expect(() => fill("{{#lock}}\nx\n", "k", "r")).toThrow("no match");
+  });
+
   test("the defaults are the family's: the lock, no worktree rules", () => {
-    expect(DEFAULT_FLAGS).toEqual({ lock: true, worktrees: false, opener: false });
+    expect(DEFAULT_FLAGS).toEqual({ lock: true, worktrees: false, opener: false, light: false });
     const text = renderSection(conf(""));
     expect(text).toContain("- **The board is the lock.**");
     expect(text).toContain("It holds the repositories it names, and a commit by a Claude session is refused unless");
@@ -202,8 +211,8 @@ describe("init: the section follows the config", () => {
   });
 
   test("no line of any rendering passes 88 columns but a lone code span", () => {
-    const every = [true, false].flatMap((lock) => [true, false].flatMap((worktrees) => [true, false].map((opener) => ({ lock, worktrees, opener }))));
-    expect(every).toHaveLength(8);
+    const every = [true, false].flatMap((light) => [true, false].flatMap((lock) => [true, false].flatMap((worktrees) => [true, false].map((opener) => ({ lock, worktrees, opener, light })))));
+    expect(every).toHaveLength(16);
     for (const flags of every) {
       const over = fill(template, "harness", "CLAUDE.md", flags).split("\n").filter((l) => l.length > 88 && !/^\s*`[^`]*`[.,]?$/.test(l));
       expect(over).toEqual([]);
@@ -245,6 +254,107 @@ describe("init: the section follows the config", () => {
     } finally {
       restore();
     }
+  });
+});
+
+describe("init: the profiles", () => {
+  const template = readFileSync(join(import.meta.dir, "templates", "rules-section.md"), "utf8");
+  const conf = (toml: string) => parseConfig(temp(), Bun.TOML.parse(toml) as any);
+
+  test("--profile is light by default, full on asking, nothing else; --section-only takes it from the file", () => {
+    expect(parseArgs([])).toMatchObject({ profile: "light", profileSet: false });
+    expect(parseArgs(["--profile", "full"])).toMatchObject({ profile: "full", profileSet: true });
+    expect(parseArgs(["--profile", "heavy"])).toBe("--profile is light or full, not heavy");
+    expect(parseArgs(["--profile"])).toBe("--profile takes a value");
+    expect(parseArgs(["--section-only", "--profile", "full"])).toContain("--section-only renders the profile harness.toml names");
+  });
+
+  test("a config with no profile is full (every project set up before the profiles), light turns the lock and the review gate off", () => {
+    const old = conf("");
+    expect([old.profile, old.hooks.lock, old.hooks.review, old.hooks.stamp, old.hooks.trailers]).toEqual(["full", true, true, true, true]);
+    const light = conf('[project]\nprofile = "light"\n');
+    expect([light.profile, light.hooks.lock, light.hooks.review, light.hooks.stamp, light.hooks.trailers]).toEqual(["light", false, false, true, true]);
+    // (an explicit switch still wins; doctor names the clash)
+    expect(conf('[project]\nprofile = "light"\n[hooks]\nreview = true\n').hooks.review).toBe(true);
+    expect(() => conf('[project]\nprofile = "slim"\n')).toThrow('[project] profile is "full" or "light", not "slim"');
+  });
+
+  test("the toml init writes says its profile, and reads back as it", () => {
+    const light = parseConfig(temp(), Bun.TOML.parse(renderToml("geo", "bun run check", "harness", "light")) as any);
+    expect([light.profile, light.hooks.lock, light.hooks.review]).toEqual(["light", false, false]);
+    const full = renderToml("geo", "bun run check", "harness", "full");
+    expect(full).toBe(renderToml("geo", "bun run check", "harness"));
+    expect(full).not.toContain("profile");
+    expect(parseConfig(temp(), Bun.TOML.parse(full) as any).profile).toBe("full");
+  });
+
+  test("the light section: the stamp, the trailers and the no-kill hook as the gates, the reviewer a habit, no card anywhere", () => {
+    const text = renderSection(conf('[project]\nprofile = "light"\n'));
+    expect(text).toContain("This project runs under a light harness");
+    expect(text).toContain("- **Checks go through q**");
+    expect(text).toContain("- **Commits**: Conventional Commits");
+    expect(text).toContain("- **The no-kill hook** refuses");
+    expect(text).toContain("What rests on discipline, with no hook behind it:");
+    expect(text).toContain("- **Review before the commit**: the `reviewer` helper reads every code, data or rule");
+    expect(text).toContain("- **One child at a time.**");
+    expect(text).not.toMatch(/(?<!no )card\b|board\.ts|packet\.ts|review\.ts|session\.ts check|\{\{|\}\}/);
+    // (the lock and worktrees switches say nothing in the light section: doctor names them instead)
+    expect(renderSection(conf('[project]\nprofile = "light"\n[hooks]\nlock = true\n[session]\nworktrees = true\n'))).toBe(text);
+    const opener = renderSection(conf('[project]\nprofile = "light"\n[session]\ndecisions = "opener"\n'));
+    expect(opener).toContain("whose task says: write your plan,\n  send it to your opener and stop.");
+    expect(opener).not.toMatch(/(?<!no )card\b/);
+  });
+
+  test("every full rendering keeps the full profile's words and none of the light's (byte for byte against the old template: docs/design.md, \"Profiles\")", () => {
+    for (const lock of [true, false])
+      for (const worktrees of [true, false])
+        for (const opener of [true, false]) {
+          const text = fill(template, "harness", "CLAUDE.md", { lock, worktrees, opener, light: false });
+          expect(text).toContain("- **One task, one session, one card.**");
+          expect(text).not.toMatch(/light harness|What rests on discipline|One child at a time/);
+        }
+  });
+
+  test("the reviewer init writes follows the profile: the packet in full, the diff in light", () => {
+    const reviewer = readFileSync(join(import.meta.dir, "templates", "agents", "reviewer.md"), "utf8");
+    const full = fill(reviewer, "harness", "CLAUDE.md", DEFAULT_FLAGS);
+    const light = fill(reviewer, "harness", "CLAUDE.md", { ...DEFAULT_FLAGS, light: true });
+    expect(full).toContain("1. Read the packet first.");
+    expect(light).not.toContain("Read the packet first");
+    expect(light).toContain("(`git status`, `git diff HEAD`, and each untracked file whole)");
+    for (const t of [full, light]) expect(ruleNames(t)).toEqual(ruleNames(reviewer));
+  });
+
+  test("doctor names a light profile that turns on what its section calls off", () => {
+    expect(profileProblems(conf('[project]\nprofile = "light"\n'))).toEqual([]);
+    expect(profileProblems(conf("[hooks]\nlock = true\n"))).toEqual([]);
+    const clash = profileProblems(conf('[project]\nprofile = "light"\n[hooks]\nreview = true\n[session]\nworktrees = true\n'));
+    expect(clash).toHaveLength(1);
+    expect(clash[0]).toContain("[hooks] review = true, [session] worktrees = true");
+    expect(clash[0]).toContain('set profile = "full"');
+  });
+
+  test("a light init writes the light toml, section and reviewer, and says no card is needed", () => {
+    const dir = temp();
+    Bun.spawnSync(["git", "init", "-q", dir]);
+    const p = Bun.spawnSync(["bun", join(import.meta.dir, "init.ts"), dir, "--check", "bun test", "--dirty"], { env: { ...process.env, HARNESS_ROOT: dir, WOW_ADDONS_ROOT: dir } });
+    const out = p.stdout.toString();
+    expect(p.exitCode).toBe(0);
+    expect(out).toContain("profile light");
+    expect(out).toContain("The light profile: no card to open");
+    expect(readFileSync(join(dir, "harness.toml"), "utf8")).toContain('profile = "light"');
+    expect(readFileSync(join(dir, "CLAUDE.md"), "utf8")).toContain("This project runs under a light harness");
+    expect(readFileSync(join(dir, ".claude", "agents", "reviewer.md"), "utf8")).not.toContain("Read the packet first");
+    const restore = scopedRoot(dir);
+    try {
+      // (a trial copy is stamped "+": only that may be said)
+      expect(problems(dir).filter((l) => !/\+|trial|dirty|uncommitted/i.test(l))).toEqual([]);
+    } finally {
+      restore();
+    }
+    // (a second run with --profile full keeps the file and says so)
+    const again = Bun.spawnSync(["bun", join(import.meta.dir, "init.ts"), dir, "--profile", "full", "--dirty"], { env: { ...process.env, HARNESS_ROOT: dir, WOW_ADDONS_ROOT: dir } });
+    expect(again.stdout.toString()).toContain("profile: harness.toml says light, kept");
   });
 });
 

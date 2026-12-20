@@ -7,8 +7,9 @@
  * known, hooks that aren't ours, copies that aren't the harness's, the
  * template's permission asks missing from .claude/settings.json (less the ones
  * `[asks] skip` leaves out, which are wrong where they are still there), the
- * session's no-kill gate missing from it or not the template's, and a helper's
- * copy (.claude/agents/) that lacks a marked rule of its template.
+ * session's no-kill gate missing from it or not the template's, a helper's
+ * copy (.claude/agents/) that lacks a marked rule of its template, and a light
+ * profile that turns on what its rules section says is off.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -19,7 +20,7 @@ import { checkCommand } from "./q";
 
 const KNOWN = new Set(["include", "project", "state", "tools", "repos", "defaults", "groups", "hooks", "review", "extensions", "session", "checks", "asks"]);
 // (a misspelt switch is a switch that was never set: `lok = false` leaves the lock on, quietly)
-const KNOWN_KEYS: Record<string, string[]> = { hooks: ["trailers", "lock", "stamp", "review"], session: ["rules", "models", "worktrees", "decisions"], checks: ["queue", "queue_limit"], asks: ["skip"] };
+const KNOWN_KEYS: Record<string, string[]> = { project: ["name", "term", "profile"], hooks: ["trailers", "lock", "stamp", "review"], session: ["rules", "models", "worktrees", "decisions"], checks: ["queue", "queue_limit"], asks: ["skip"] };
 
 export function problems(project: string): string[] {
   const out: string[] = [];
@@ -60,6 +61,7 @@ export function problems(project: string): string[] {
   out.push(...hookProblems(tree, treeConf.toolsDir));
   out.push(...agentProblems(tree));
   out.push(...staleSection(treeConf, tree));
+  out.push(...profileProblems(treeConf));
   // (`claude --bg --worktree` makes the worktree of the repository it starts in: a root of many repositories has none to make)
   if (conf.session.worktrees && !existsSync(join(conf.root, ".git"))) out.push(`[session] worktrees = true, but ${conf.root} is no git repository: it is for a project that is one repository (a CLI child gets no --worktree here)`);
   return out;
@@ -93,6 +95,17 @@ export function staleSection(conf: ReturnType<typeof loadConfig>, tree: string =
   const have = readFileSync(file, "utf8");
   if (!have.includes("<!-- harness:start -->")) return [];
   return withSection(have, renderSection(conf)) === have ? [] : [`CLAUDE.md: the Harness section isn't the one this config renders (bun init.ts ${tree} --section-only, from the harness repository)`];
+}
+
+/**
+ * A light profile with a switch its rules section doesn't speak of: the lock (a commit refused for want of a card the
+ * section never asks for), the review gate (a push refused for want of a review it calls a habit), worktrees (the
+ * section has none of their rules). The full profile is the one for those.
+ */
+export function profileProblems(conf: Pick<ReturnType<typeof loadConfig>, "profile" | "hooks" | "session">): string[] {
+  if (conf.profile !== "light") return [];
+  const on = [conf.hooks.lock && "[hooks] lock = true", conf.hooks.review && "[hooks] review = true", conf.session.worktrees && "[session] worktrees = true"].filter(Boolean);
+  return on.length ? [`${CONFIG_FILE}: [project] profile = "light" with ${on.join(", ")}: the light rules section says nothing of ${on.length > 1 ? "them" : "it"} (set profile = "full", or take ${on.length > 1 ? "them" : "it"} out)`] : [];
 }
 
 /** The session's no-kill gate in the project's .claude/settings.json: missing, not the template's, or running a nokill.ts the tree lacks (a settings file that can't be read is the asks' problem, said there). */

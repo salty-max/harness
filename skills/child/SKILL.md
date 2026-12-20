@@ -26,8 +26,9 @@ model by kind, `code` and `prose`), `session.worktrees` (every child works
 in a git worktree of its own: false unless the project says so),
 `session.decisions` (`child`, the default: the user answers a child's
 questions and gives its go in the child's own session; `opener`: the user
-takes every decision in the opener, the child asks them nothing) and
-`hooks.lock` (whether the board is a lock). Every command below is `bun
+takes every decision in the opener, the child asks them nothing),
+`hooks.lock` (whether the board is a lock) and `profile` (`full`, or `light`:
+one Claude session writes at a time, and there is no board). Every command below is `bun
 <toolsDir>/<tool>.ts` from `root` (the tools folder is a project's choice:
 `addon-kit`, `harness`, ...). The guards, before anything else:
 
@@ -40,6 +41,12 @@ takes every decision in the opener, the child asks them nothing) and
 - `<root>/<toolsDir>/session.ts` must exist. If not, the project has no
   harness: say so and offer `harness-init`. Do not improvise the child's
   prompt or its card.
+
+**In a light project** every card below is gone: `session.ts`'s prompt asks
+for none, `check` and `close` don't refuse a child for having none, and
+"its card done" reads "its work pushed or dropped". The rest holds, with one
+more rule: one child at a time, since nothing locks the tree (a child doing
+several small related tasks beats several children).
 
 A project may have addendum skills for this one (its rules file or its
 `CLAUDE.md` names them, usually `<project>-child`): load them. A project may

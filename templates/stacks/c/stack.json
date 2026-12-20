@@ -1,0 +1,5 @@
+{
+  "about": "C17 with CMake and Ninja: clang-format, a warnings-as-errors build and CTest behind one check",
+  "check": "sh scripts/check.sh",
+  "setup": []
+}

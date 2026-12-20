@@ -14,6 +14,7 @@ with `bun init.ts <project>`.
 | The tools | `board.ts q.ts queue.ts trees.ts hooks.ts review.ts packet.ts each.ts status.ts usage.ts session.ts events.ts shell.ts nokill.ts`, `githooks/` (`trees.ts`: what a repository's worktrees hold, and the commits no remote has, counted by content) |
 | The helpers' gate: a PreToolUse hook in the frontmatter of the reviewer and architect (`templates/agents/`) that refuses a Bash call that kills, signals or stops a process (`nokill.ts`, vendored, reading commands through `shell.ts`, the splitter `claude-hooks/ask-push.ts` shares; skipped silently in an untrusted folder, `docs/design.md` "The helpers' no-kill gate") | `nokill.ts`, `nokill.test.ts`, `shell.ts` |
 | The user-level push ask: a PreToolUse hook that asks for a `git push` except in the repositories a project opted out of with `[asks] skip` (the user's `~/.claude/settings.json` runs it; not vendored, `docs/design.md` "Asks a project leaves out") | `claude-hooks/ask-push.ts`, `claude-hooks/ask-push.test.ts` |
+| A new project's repository from a stack (`templates/stacks/<stack>/`: `stack.json` and `.tmpl` files, inert here; not vendored, like init) | `new.ts`, `new.test.ts` |
 | Adopting, copying, checking (`templates/rules-section.md` is the one source of the generic session rules: `init.ts` writes it into CLAUDE.md, `--section-only` refreshes it alone; the helpers in `templates/agents/` are written once and then the project's, a rule they must keep carries a `<!-- harness:rule NAME -->` mark, and the bash rule's gate is a frontmatter hook, both of which `doctor.ts` looks for in the copies) | `init.ts`, `harness-sync.ts`, `doctor.ts`, `templates/` |
 | The adopt procedure as a skill (link `skills/harness-init` into `~/.claude/skills/`) | `skills/harness-init/SKILL.md` |
 | The child skill (open a task in its own session, see it through, the dispatch; link `skills/child` into `~/.claude/skills/`; finds the project's tools dir through `config.ts show`) | `skills/child/SKILL.md` |
@@ -45,16 +46,20 @@ with `bun init.ts <project>`.
   which are not vendored, so a project's copy of `config.ts` doesn't move for
   it. A new ask in the template that a project's skip should cover is the
   project's to add to its list; doctor says it as a missing ask.
-- Every switch (`[hooks]`, `[session] worktrees`, `[session] decisions`,
+- Every switch (`[project] profile`, `[hooks]`, `[session] worktrees`, `[session] decisions`,
   `[checks] queue`) defaults to what a plain project runs (the WoW family's
   setup until 21 November 2026): the lock on, one shared checkout, a decision
-  asked of the user in the child, no queue (`[checks] queue_limit`, the minutes
+  asked of the user in the child, the full profile, no queue (`[checks] queue_limit`, the minutes
   a queued run may take, is a number with the queue's own default, 30). The
   family's own choices are its config's (`addon-kit/harness.family.toml`:
-  `decisions = "opener"` since 21 November 2026), never a default here. A
+  `decisions = "opener"` since 21 November 2026), never a default here. What a
+  new project starts with is `init.ts`'s choice, not the config's: it writes
+  `profile = "light"` into a new file, and a file without the key stays full. A
   message or a line of the rules template that speaks of the lock follows
   `hooks.lock` (`{{#lock}}`/`{{^lock}}` blocks in `templates/rules-section.md`,
-  rendered by `init.ts`); a project's section is what its config renders, so a
+  rendered by `init.ts`), and one that speaks of the board, cards or the review
+  gate follows the profile (`{{#light}}`/`{{^light}}`, inside the other blocks
+  where it must be); a project's section is what its config renders, so a
   template change is an intended re-render of each (`bun init.ts <project>
   --section-only`; `--dry-run` says whether it is current: the family's,
   Jellycat's, hundo's).

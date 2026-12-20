@@ -1,0 +1,13 @@
+#include <stdio.h>
+#include <string.h>
+
+#include "{{PREFIX}}.h"
+
+/* CTest runs this binary: exit 0 passes, anything else fails. */
+int main(void) {
+  if (strcmp({{PREFIX}}_version(), {{PREFIX_UPPER}}_VERSION) != 0) {
+    fprintf(stderr, "version: got %s, want %s\n", {{PREFIX}}_version(), {{PREFIX_UPPER}}_VERSION);
+    return 1;
+  }
+  return 0;
+}

@@ -689,6 +689,40 @@ describe("session: a project whose children work in worktrees", () => {
     }
   });
 
+  test('the light profile: no card to write, move or set done, in either way of deciding; a child with no card may close', () => {
+    const opener = { name: "Dispatcher", socket: "/tmp/cc-socks/1.sock" };
+    const ask = { title: "T", repos: ["a"], kind: "code" as const, plan: false, task: "x" };
+    for (const decisions of ["child", "opener"]) {
+      const dir = temp();
+      mkdirSync(join(dir, "a"));
+      writeFileSync(join(dir, "harness.toml"), `[project]\nprofile = "light"\n[session]\ndecisions = "${decisions}"\n`);
+      const restore = scopedRoot(dir);
+      try {
+        for (const desktop of [true, false]) {
+          const p = prompt(ask, opener, desktop);
+          expect(p).not.toMatch(/\bcard\b|board\.ts/);
+          expect(p).toContain("each time you stop (waiting on");
+          expect(p).toContain("commit only your own files, by explicit paths, and end with a `result:` line.");
+        }
+        if (decisions === "opener") expect(planRefusal(true, "opener", true)).toContain("whose task says: write your plan, send the plan to your opener and stop");
+        else expect(prompt({ ...ask, plan: true }, opener, true)).toContain("plan first, and write nothing until the user approves the plan");
+      } finally {
+        restore();
+      }
+    }
+    const idle = { pid: 1, sessionId: "abc12345-x", job: "abc12345", status: "idle" } as Live;
+    expect(verdict({ live: idle, cards: [], repos: [], force: false }).why).toEqual(["it wrote no card"]);
+    const clean = { repo: "a", ahead: 0, dirty: false, running: [], open: [] };
+    expect(verdict({ live: idle, cards: [], repos: [clean], force: false, light: true })).toEqual({ ok: true, why: [], notes: [] });
+    // (nothing to look in is no pass)
+    expect(verdict({ live: idle, cards: [], repos: [], force: false, light: true }).why).toEqual(["no repository of it could be looked at (no record names one, and the project has none)"]);
+    // (another tool's edits in the tree are said, never a refusal; unpushed commits still refuse)
+    const dirty = verdict({ live: idle, cards: [], repos: [{ ...clean, dirty: true }], force: false, light: true });
+    expect(dirty.ok).toBe(true);
+    expect(dirty.notes[0]).toContain("a: uncommitted changes, which the light profile lets other tools leave");
+    expect(verdict({ live: idle, cards: [], repos: [{ ...clean, ahead: 2, dirty: true }], force: false, light: true }).why).toEqual(["a: 2 commits unpushed"]);
+  });
+
   test('decisions = "opener": the child asks the user nothing, sends every question and go to its opener; the default keeps them in the child', () => {
     const opener = { name: "Hundo dispatcher", socket: "/tmp/cc-socks/1.sock" };
     const ask = { title: "T", repos: ["a"], kind: "code" as const, plan: false, task: "x" };

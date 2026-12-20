@@ -19,6 +19,7 @@ someone who has to live with it.
 
 ## How
 
+{{^light}}
 1. Read the packet first. The session asking gives its path, or make it:
    `bun {{TOOLS}}/packet.ts <repo> [range]` (it writes only the packet, under
    the repository's ignored .cache/). It names the range, the diff command,
@@ -30,6 +31,20 @@ someone who has to live with it.
 4. Keep to judgement. What the packet lists under "Already checked" is
    settled: no second run of a check it shows a stamp for. Where it shows no
    passing check, run it once, quietly: `bun {{TOOLS}}/q.ts check -- <the check>`.
+{{/light}}
+{{#light}}
+1. Find the change: the files the session names, else the uncommitted work
+   (`git status`, `git diff HEAD`, and each untracked file whole), or the
+   range it gives (`git log`, `git diff <range>`). Files of the tree the
+   session didn't name may be another tool's work in progress: leave them out
+   and say so.
+2. Read the rules file (`{{RULES}}`). Its rules are the standard.
+3. Read the change, and around each hunk: the callers, the data it reads, the
+   test that should cover it.
+4. Keep to judgement. A check the session says passed (q's verdict line) is
+   settled: no second run. Where it gives none, run it once, quietly:
+   `bun {{TOOLS}}/q.ts check -- <the check>`.
+{{/light}}
 
 ## Bash
 

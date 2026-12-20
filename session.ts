@@ -85,7 +85,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { type Card, cards, holders, repoList, slug, strangers } from "./board";
 import { logEvent } from "./events";
-import { type Decisions, linkedWorktree, loadConfig, projectPath, projectRoot, repoDir, toolCmd, workDir } from "./config";
+import { type Decisions, linkedWorktree, loadConfig, projectPath, projectRoot, repoDir, repoNames, toolCmd, workDir } from "./config";
 import { unpushed } from "./trees";
 
 export const KINDS = { code: "opusplan", prose: "opus" } as const;
@@ -151,8 +151,8 @@ export type Opener = { name?: string; socket?: string };
  * `to` is where SendMessage reaches the opener; without one the child's last
  * message carries the question instead.
  */
-export function reportToOpener(to: string): string {
-  const send = to ? `Report to the session that opened you with SendMessage, ${to}: a few lines each time your card stops running (waiting on a decision or on another card, ready to push), saying what is committed and what you need decided, and again once your commits are pushed: the range, CI's verdict, your card done.` : "No live opener could be named, so your last message of a turn carries what a report would: what is committed, what you need decided.";
+export function reportToOpener(to: string, light = false): string {
+  const send = to ? `Report to the session that opened you with SendMessage, ${to}: a few lines ${light ? "each time you stop (waiting on a decision, ready to push)" : "each time your card stops running (waiting on a decision or on another card, ready to push)"}, saying what is committed and what you need decided, and again once your commits are pushed: the range, CI's verdict${light ? "" : ", your card done"}.` : "No live opener could be named, so your last message of a turn carries what a report would: what is committed, what you need decided.";
   const ask = to ? "send every question (a push, a merge, any choice) to your opener with the options and your recommendation, then stop" : "put every question (a push, a merge, any choice) in that message with the options and your recommendation, then stop";
   return `${send} You do not push yourself, and you do not ask the user anything (this project takes every decision in the session that opened you, \`[session] decisions = "opener"\`): ${ask}. Your opener asks the user in its own session, then pushes on their answer or relays it to you quoted. A push go never covers a deploy or a release, each is its own go. Your opener checks your work and closes this session: never close it yourself, and after your last report write nothing more.`;
 }
@@ -165,22 +165,24 @@ export function reportToOpener(to: string): string {
  * for a code task, moves a desktop child to Sonnet before it relays the approval quoted (a CLI child can't be moved: the build
  * is a new --kind code child on the approved plan).
  */
-export const planRefusal = (plan: boolean, decisions: Decisions): string | undefined =>
+export const planRefusal = (plan: boolean, decisions: Decisions, light = false): string | undefined =>
   plan && decisions === "opener"
-    ? `--plan: this project takes every decision in the opener (\`[session] decisions = "opener"\`), and leaving plan mode asks the user in the child's own session, where nothing routes it to the opener. Open a plan child instead (--kind prose, which is Opus where the config maps it; no --plan) whose task says: take your card, write your plan, set the card waiting-review, send the plan to your opener and stop. The opener asks the user and, for a code task, moves a desktop child to Sonnet (set_session_model) before it relays the approval quoted; a CLI child can't be moved, so the build is a new --kind code child on the approved plan. Nothing started`
+    ? `--plan: this project takes every decision in the opener (\`[session] decisions = "opener"\`), and leaving plan mode asks the user in the child's own session, where nothing routes it to the opener. Open a plan child instead (--kind prose, which is Opus where the config maps it; no --plan) whose task says: ${light ? "write your plan" : "take your card, write your plan, set the card waiting-review"}, send the plan to your opener and stop. The opener asks the user and, for a code task, moves a desktop child to Sonnet (set_session_model) before it relays the approval quoted; a CLI child can't be moved, so the build is a new --kind code child on the approved plan. Nothing started`
     : undefined;
 
-/** The new session's first words: the maps, its card, its model, the task, how it ends. */
+/** The new session's first words: the maps, its card (none in the light profile), its model, the task, how it ends. */
 export function prompt(a: Pick<Ask, "title" | "repos" | "kind" | "plan" | "task">, opener?: Opener, desktop = false): string {
   const [repo] = a.repos;
   const conf = loadConfig();
-  const refused = planRefusal(a.plan, conf.session.decisions);
+  // (the light profile has no board: no card to write, move or set done)
+  const light = conf.profile === "light";
+  const refused = planRefusal(a.plan, conf.session.decisions, light);
   if (refused) throw new Error(refused);
   const m = conf.session.models[a.kind];
   const settle = "Settle your own plan without stopping for the user's approval of it, and where it needs a design settled (a change across files), have the architect helper look before it locks.";
   // a desktop child starts on the model the alias names (opusplan is Sonnet outside plan mode)
   const dm = m === "sonnet" || m === "opusplan" ? "Sonnet" : m === "opus" ? "Opus" : m;
-  const planFirst = "plan first, and write nothing (your card included) until the user approves the plan";
+  const planFirst = `plan first, and write nothing${light ? "" : " (your card included)"} until the user approves the plan`;
   // the family's words stay for its own models (opusplan, opus); any other model is named as the config has it
   const model =
     a.kind === "prose" && m === "opus"
@@ -189,7 +191,7 @@ export function prompt(a: Pick<Ask, "title" | "repos" | "kind" | "plan" | "task"
         : "You run on Opus (prose, voices, translations, design)."
       : a.kind === "code" && m === "opusplan" && !desktop
         ? a.plan
-          ? "You run on opusplan and start in plan mode: Opus plans, nothing is written (your card included) until the user approves the plan, then Sonnet carries it out."
+          ? `You run on opusplan and start in plan mode: Opus plans, nothing is written${light ? "" : " (your card included)"} until the user approves the plan, then Sonnet carries it out.`
           : `You run on opusplan: Sonnet, and Opus in plan mode. ${settle}`
         : a.plan
           ? !desktop
@@ -203,18 +205,18 @@ export function prompt(a: Pick<Ask, "title" | "repos" | "kind" | "plan" | "task"
     : undefined;
   const to = [opener?.socket && `to ${dq(`uds:${opener.socket}`)}`, opener?.name && `${opener.socket ? "(else to its name, " : "to "}${dq(opener.name)}${opener.socket ? ")" : ""}`].filter(Boolean).join(" ");
   // (the default keeps a decision in the child; `decisions = "opener"` takes it to the opener, where the user is asked)
-  const report = conf.session.decisions === "opener" ? reportToOpener(to) : to
-    ? `Report to the session that opened you with SendMessage, ${to}: a few lines each time your card stops running (waiting on the user or on another card, ready to push), saying what is committed and what is asked of whom, and again once your commits are pushed: the range, CI's verdict, your card done. You do not push yourself: with the user's go, report the quote and your opener pushes, then tells you to set your card done. A go to push is asked of the user in your own session (the question tool), never left to your opener to ask: your next report quotes their words and says what they cover (repository, range by sha, push only). A push go never covers a deploy or a release, each is its own go. Without a quoted go your opener will not push. It checks your work and closes this session: never close it yourself, and after that last report write nothing more.`
+  const report = conf.session.decisions === "opener" ? reportToOpener(to, light) : to
+    ? `Report to the session that opened you with SendMessage, ${to}: a few lines ${light ? "each time you stop (waiting on the user, ready to push)" : "each time your card stops running (waiting on the user or on another card, ready to push)"}, saying what is committed and what is asked of whom, and again once your commits are pushed: the range, CI's verdict${light ? "" : ", your card done"}. You do not push yourself: with the user's go, report the quote and your opener pushes${light ? "" : ", then tells you to set your card done"}. A go to push is asked of the user in your own session (the question tool), never left to your opener to ask: your next report quotes their words and says what they cover (repository, range by sha, push only). A push go never covers a deploy or a release, each is its own go. Without a quoted go your opener will not push. It checks your work and closes this session: never close it yourself, and after that last report write nothing more.`
     : undefined;
   return [
     `A new task from the user. ${opener?.name ? `The session "${opener.name}"` : "Another session"} opened this one for it (the ${conf.term}'s one session per task).`,
     `Read ${tilde(join(conf.root, conf.session.rules))} first, then the ${conf.session.rules} of each repository you write (${a.repos.join(", ")}).`,
-    `Your first write, before any file, is your card:\n\n  ${toolCmd("board")} add ${repo} ${dq(a.title)} --repos ${a.repos.join(",")} --status running --try "…" --committed "(none yet)" --left "…"\n\nThis session already carries the card's title. Check the card's \`session\` is this session's own id ($CLAUDE_CODE_SESSION_ID), not the opener's: if it isn't, say so first.`,
+    ...(light ? [] : [`Your first write, before any file, is your card:\n\n  ${toolCmd("board")} add ${repo} ${dq(a.title)} --repos ${a.repos.join(",")} --status running --try "…" --committed "(none yet)" --left "…"\n\nThis session already carries the card's title. Check the card's \`session\` is this session's own id ($CLAUDE_CODE_SESSION_ID), not the opener's: if it isn't, say so first.`]),
     model,
     ...(worktree ? [worktree] : []),
     `The task:\n\n${a.task}`,
     ...(report ? [report] : []),
-    desktop ? "Narrate briefly, move your card at each stop, and end with a `result:` line." : "You run in the background: narrate briefly, move your card at each stop, and end with a `result:` line.",
+    `${desktop ? "Narrate" : "You run in the background: narrate"} briefly, ${light ? "commit only your own files, by explicit paths" : "move your card at each stop"}, and end with a \`result:\` line.`,
   ].join("\n\n");
 }
 
@@ -364,7 +366,7 @@ function records(): Opened[] {
 export type RepoState = { repo: string; ahead: number; dirty: boolean; running: string[]; open: string[]; /** Why the child's own work wasn't looked at (a worktree project, its worktree unknown): a refusal, never a pass. */ unseen?: string };
 
 /** Whether a child may be closed: hard refusals (never overridden), soft ones (--force), notes. */
-export function verdict(o: { live?: Live; cards: Card[]; repos: RepoState[]; force: boolean; whose?: string }): { ok: boolean; why: string[]; notes: string[] } {
+export function verdict(o: { live?: Live; cards: Card[]; repos: RepoState[]; force: boolean; whose?: string; light?: boolean }): { ok: boolean; why: string[]; notes: string[] } {
   const hard: string[] = [];
   const soft: string[] = [];
   const notes: string[] = [];
@@ -373,15 +375,20 @@ export function verdict(o: { live?: Live; cards: Card[]; repos: RepoState[]; for
   if (o.live) {
     if (o.live.status !== "idle") hard.push(`it is ${o.live.status ?? "in an unknown state"}${o.live.status === "busy" ? ": mid-turn" : ""}`);
   } else notes.push("already closed");
-  if (o.cards.length === 0) soft.push("it wrote no card");
+  // (the light profile has no board: a child with no card is every child, but one with no repository to look in can't be judged)
+  if (o.cards.length === 0 && !o.light) soft.push("it wrote no card");
+  if (o.light && o.repos.length === 0) soft.push("no repository of it could be looked at (no record names one, and the project has none)");
   for (const c of o.cards) if (c.status !== "done") soft.push(`card ${c.id} is ${c.status}`);
   for (const r of o.repos) {
+    // (light: nothing locks the tree and other tools may edit it, so its uncommitted files may be anyone's: said, never a refusal)
+    const loose = r.dirty && r.running.length === 0 && !o.light;
+    if (o.light && r.dirty) notes.push(`${r.repo}: uncommitted changes, which the light profile lets other tools leave: check they aren't this session's`);
     const n = r.ahead > 0 ? `${r.ahead} commit${r.ahead === 1 ? "" : "s"} unpushed` : "";
     // (unpushed commits are always the child's to push, another card there or not: it only changes the words)
     if (n && r.open.length) soft.push(`${r.repo}: ${n} since it started (${r.open.join(", ")} open there too: if they are theirs, the user's --force)`);
-    else if (n) soft.push(`${r.repo}: ${[n, r.dirty && r.running.length === 0 ? "uncommitted changes" : ""].filter(Boolean).join(", ")}`);
+    else if (n) soft.push(`${r.repo}: ${[n, loose ? "uncommitted changes" : ""].filter(Boolean).join(", ")}`);
     // (changes a running card there may explain: a waiting card isn't writing now)
-    if (r.dirty && r.running.length === 0 && !(n && !r.open.length)) soft.push(`${r.repo}: uncommitted changes`);
+    if (loose && !(n && !r.open.length)) soft.push(`${r.repo}: uncommitted changes`);
     else if (r.dirty && r.running.length) notes.push(`${r.repo}: uncommitted changes, ${r.running.join(", ")} ${r.running.length === 1 ? "is" : "are"} running there too: check they aren't this session's`);
     if (r.ahead === -1) notes.push(`${r.repo}: no remote to compare`);
     // (unpushed is counted against the remotes as last fetched: a branch merged since reads unpushed until they are)
@@ -478,7 +485,7 @@ function children(argv: string[]): void {
     const row = live.find((l) => l.job === r.id || l.sessionId.startsWith(r.id));
     const own = board.filter((c) => c.session.startsWith(r.id));
     const notes: string[] = [];
-    const v = verdict({ live: row, cards: own, repos: repoStates([...new Set([...own.flatMap((c) => c.repos), ...r.repos])], r.id, board, notes, r.at, [...own.map((c) => c.worktree), row?.cwd]), force: false });
+    const v = verdict({ live: row, cards: own, repos: repoStates([...new Set([...own.flatMap((c) => c.repos), ...r.repos])], r.id, board, notes, r.at, [...own.map((c) => c.worktree), row?.cwd]), force: false, light: loadConfig().profile === "light" });
     const state = row ? (row.status ?? "live") : "closed";
     const cs = own.length ? own.map((c) => c.status).join(", ") : "no card";
     console.log(`${r.id}  ${state}  ${r.title}  [${cs}]  ${v.ok ? `→ close: ${toolCmd("session")} close ${r.id}` : v.why[0]}`);
@@ -491,6 +498,8 @@ function gather(id: string, rec: Opened | undefined, row: Live | undefined) {
   const own = board.filter((c) => c.session.startsWith(id));
   const extra: string[] = [];
   const names = [...new Set([...own.flatMap((c) => c.repos), ...(rec?.repos ?? [])])];
+  // (a light project has no cards, and a desktop child no record: its repositories are the project's)
+  if (!names.length && loadConfig().profile === "light") names.push(...repoNames());
   return { own, extra, names, states: repoStates(names, id, board, extra, rec?.at, [...own.map((c) => c.worktree), row?.cwd]), row };
 }
 
@@ -515,7 +524,7 @@ function check(argv: string[]): void {
   const rec = records().find((r) => r.id === short);
   const g = gather(id, rec, row);
   // (no `whose`: a desktop child has no record, its opener confirms the link in the desktop app)
-  const v = verdict({ live: row, cards: g.own, repos: g.states, force: false });
+  const v = verdict({ live: row, cards: g.own, repos: g.states, force: false, light: loadConfig().profile === "light" });
   const notes = [...g.extra, ...v.notes].map((n) => `note: ${n}`);
   if (!v.ok) {
     for (const w of v.why) console.error(`not yet: ${w}`);
@@ -541,7 +550,7 @@ function close(argv: string[]): void {
   const { own, extra, names, states } = gather(id, rec, row);
   const me = process.env.CLAUDE_CODE_SESSION_ID;
   const whose = !rec ? "this session didn't open it (no record from session.ts)" : rec.opener !== me ? `another session opened it (${rec.openerName ?? rec.opener ?? "unknown"})` : undefined;
-  const v = verdict({ live: row, cards: own, repos: states, force, whose });
+  const v = verdict({ live: row, cards: own, repos: states, force, whose, light: loadConfig().profile === "light" });
   const notes = [...extra, ...v.notes].map((n) => `note: ${n}`);
   const title = rec?.title ?? own[0]?.title ?? short;
   const repo = names[0] ?? "";
@@ -585,7 +594,7 @@ if (import.meta.main) {
     console.error(`${a}\n${USAGE()}`);
     process.exit(2);
   }
-  const refused = planRefusal(a.plan, loadConfig().session.decisions);
+  const refused = planRefusal(a.plan, loadConfig().session.decisions, loadConfig().profile === "light");
   if (refused) {
     console.error(refused);
     logEvent("session", "fail", a.repos[0], `${a.title}: --plan refused, this project decides in the opener`);

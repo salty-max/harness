@@ -1,0 +1,4 @@
+import pkg from '../package.json' with { type: 'json' };
+
+/** The version package.json carries: one place to bump it. */
+export const version: string = pkg.version;

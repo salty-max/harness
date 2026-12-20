@@ -1,6 +1,6 @@
 ---
 name: harness-init
-description: Set the harness up in any project: init.ts from the harness repository (harness.toml, vendored tools, git hooks, permission asks, reviewer and architect helpers, a Harness block in CLAUDE.md, .gitignore), then check it took and commit it. Use when the user wants the harness, its hooks, the task board or the review gates in a repository or a folder of repositories that lacks them, in the WoW family or outside it.
+description: Start a new project from its pitch, or put the harness into a repository that lacks it. Use it, without being asked to, when the user describes or pitches a project to build (what it is, its stack, its platforms, its game) in an empty folder, a folder with no harness.toml above it, or a git repository with no harness.toml; run its pitch flow then (a local repository with git, a stack skeleton with one test and a passing check, the light harness, a CLAUDE.md written for the project, a README, docs/decisions.md, a first local commit, GitHub only on the user's go). Use it too when the user asks for the harness, its hooks, the light or full profile, the board or the review gates in a repository or a folder of repositories that lacks them, in the WoW family or outside it. Not for work inside a project that already has a harness.toml: that project's own CLAUDE.md governs.
 ---
 
 # The harness in a project
@@ -12,6 +12,27 @@ nothing else. Design and reasons: `$HARNESS/docs/design.md`.
 
 `init.ts` is idempotent (what is there is kept, a second run only brings the
 copies up to date) and commits nothing.
+
+Two modes: the harness in a project that exists (steps 1 to 4), or a new
+project from a pitch (the last section, which ends in the same steps). A pitch
+given in a folder with no `harness.toml` in it or above it is the pitch mode,
+whether or not the user named the harness: run it, don't ask whether to. (Not
+`config.ts root` to tell: it falls back to the harness checkout's own project.)
+A pitch inside a project that has one belongs to that project's rules (in the
+WoW family, a new addon is `wow-new-addon`'s).
+
+## The profile
+
+- **light** (the default): one Claude session writes at a time. The hooks check
+  the q check stamp on a push, the commit message's trailers, and the no-kill
+  gates; the reviewer and the architect are a habit written in CLAUDE.md, not a
+  gate. No board, no card, no packet, no recorded review.
+- **full** (`--profile full`): several sessions write at once in one checkout
+  (the WoW family). The board is the lock, a push wants a recorded review.
+
+The profile is `[project] profile` in `harness.toml`; a file without one is
+full (every project set up before the profiles). Switching is an edit of that
+line, then `--section-only`.
 
 ## 1. Look first
 
@@ -28,12 +49,12 @@ copies up to date) and commits nothing.
 
 ```bash
 (cd $HARNESS && bun init.ts <project> --dry-run)
-(cd $HARNESS && bun init.ts <project> [--name n] [--check "<cmd>"] [--tools dir])
+(cd $HARNESS && bun init.ts <project> [--profile light|full] [--name n] [--check "<cmd>"] [--tools dir])
 ```
 
 It writes:
 
-1. `harness.toml`: the shape and the check it found
+1. `harness.toml`: the profile, the shape and the check it found
 2. the tools and githooks, vendored and stamped into `harness/` (`--tools`
    to rename the folder)
 3. the hooks installed in each repository
@@ -60,14 +81,16 @@ It writes:
    kept, and the hook's `{{TOOLS}}` your tools dir. The hook is skipped in an
    untrusted folder: accept the workspace trust where the helpers run
 6. a Harness block in `CLAUDE.md` between `<!-- harness:start -->` and
-   `<!-- harness:end -->`: a later run replaces only the block
+   `<!-- harness:end -->`, rendered for the profile: a later run replaces only
+   the block
 7. `.gitignore`: `.harness/` and `.cache/`
 
 A vendored copy is never hand-edited: change the tool in `$HARNESS`, commit,
 then `bun harness-sync.ts <project>` (`--check` fails on a hand edit).
 
-A project whose every child session works in a git worktree of its own (a
-branch each, the work meeting in pull requests) says so in `harness.toml`:
+The rest of this section is the full profile's. A project whose every child
+session works in a git worktree of its own (a branch each, the work meeting in
+pull requests) says so in `harness.toml`:
 
 ```toml
 [hooks]
@@ -121,11 +144,92 @@ and a check that isn't `bun run check` needs `git config harness.check`.
   `chore: the harness at <sha>` (the copies carry the harness repository's
   commit). Vendored copies and hooks are waived by the review gate, anything
   hand-written in the same commit isn't.
-- The project's first task opens its card (`bun harness/board.ts add …`):
-  the commit hook refuses a Claude session's commit without a running card.
+- Full profile only: the project's first task opens its card (`bun
+  harness/board.ts add …`): the commit hook refuses a Claude session's commit
+  without a running card. The light profile has none.
+
+## A new project from a pitch
+
+The input is a pitch: a few sentences on what the project is. The output is a
+local repository set up whole. `new.ts` lays the deterministic part (git, the
+skeleton, the harness); the session writes what must be the project's own
+(CLAUDE.md above the block, the README, the decisions file).
+
+1. **Derive** from the pitch, without asking: the name (a lowercase slug, the
+   package's, the folder's and the remote's), the stack (`bun $HARNESS/new.ts x`
+   with no `--stack` lists them: `ts`, TypeScript on bun; `c`, C17 with CMake), the
+   C prefix if any, the kind (game, engine, tool, site), whether it builds on
+   someone else's work, what sizes it, its platforms. The folder is
+   `~/code/<name>`; the GitHub owner the remote will name is `gh api user
+   --jq .login` (a read: nothing is created). Read the owner's global `~/.claude/CLAUDE.md` and one model
+   from `project-claude.md` beside this file.
+2. **Ask** only what the pitch leaves open, in one call of the question tool
+   (`AskUserQuestion`), each question standing on its own, the recommended
+   answer first and marked « (Recommended) », at most these:
+   - the name, when the pitch names nothing: two or three slugs drawn from it;
+   - the stack, when the pitch implies none, or one with no stack folder yet
+     (« Other »: the session writes that skeleton by the stack contract below);
+   - private or public, when the pitch builds on someone else's work or is
+     unclear about it: « Private, never published (Recommended) » first.
+   A pitch that settles all three gets no question. In a child of a project
+   whose decisions are the opener's, the questions go to the opener and the
+   child stops.
+3. **Lay it**, a dry run first:
+
+   ```bash
+   (cd $HARNESS && bun new.ts ~/code/<name> --stack <stack> [--name n] [--prefix p] --dry-run)
+   (cd $HARNESS && bun new.ts ~/code/<name> --stack <stack> [--name n] [--prefix p])
+   ```
+
+   It makes the folder and `git init -b main` (no remote), writes the stack's
+   skeleton (one test, a check that passes on it, the stack's `.gitignore`),
+   runs the stack's setup (`bun install` for ts), then `init.ts` with the
+   stack's check, light. A file already there is kept, never overwritten.
+4. **Write** the project's own files, following `project-claude.md`:
+   - `CLAUDE.md`, above `<!-- harness:start -->`: identity, language, the
+     project's rules, the universal ones worded for it and the blocks its pitch
+     brings;
+   - `README.md`: what it is, the commands, the folder map;
+   - `docs/decisions.md`: the rulings, the first ones being what the pitch and
+     the answers settled;
+   - `.gitignore` lines the rules name (a source folder that never enters the
+     repository).
+   For ts, `bun run format` (Markdown is in `.prettierignore`: prose keeps its
+   wrap).
+5. **Look**: `(cd $HARNESS && bun doctor.ts ~/code/<name>)` says nothing is
+   wrong. No reviewer round for this commit: the skeleton is the harness's,
+   tested there, and the rest is prose; read CLAUDE.md once more against
+   `project-claude.md` instead.
+6. **Prove the gates once**, with nothing committed: the installed commit-msg
+   hook refuses a co-author line, and `bun harness/hooks.ts status` shows the
+   hooks:
+
+   ```bash
+   mkdir -p .cache && printf 'test\n\nCo-Authored-By: x <x@y>\n' > .cache/msg
+   "$(git config core.hooksPath)/commit-msg" .cache/msg   # exits 1, refused
+   ```
+7. **Check and commit**, chained: `bun harness/q.ts check -- <the check> &&
+   git add -A && git commit -m "chore: start <name>"` (q stamps the tree the
+   commit holds; lowercase, no co-author line, no « generated with »).
+8. **Offer GitHub, never do it unasked**: one question, « Keep it local for
+   now (Recommended) » first, then « Create the private repository and push
+   main ». Only on that answer: `gh repo create <name> --private --source .
+   --remote origin`, then `git push -u origin main` (by name). The pre-push
+   hook wants the stamp from step 7.
+
+**The stack contract**, for a stack that has no folder yet: a folder
+`templates/stacks/<stack>/` in the harness repository with `stack.json`
+(`about`, `check`, `setup`), every file ending in `.tmpl` (inert in the
+harness: no test or tool there reads it), `_` for a leading dot, `{{NAME}}`,
+`{{PREFIX}}`, `{{PREFIX_UPPER}}` and `{{TOOLS}}` filled in paths and text, one
+test, and a check that passes on the bare skeleton (`new.test.ts` holds every
+stack to it). Add it there and commit it, rather than hand-writing a skeleton
+into one project.
 
 ## What it does not do
 
-No GitHub repository, no CI, no secrets, no push. No model choice (that is
-the project's `.claude/settings.json`). It doesn't write the project's
-`CLAUDE.md` map: the block it adds points to it for the project's own rules.
+No GitHub repository and no push unless the user says so (the pitch's step 8),
+no CI, no secrets. No model choice (that is the project's
+`.claude/settings.json`). `init.ts` alone doesn't write the project's
+`CLAUDE.md` map: the block it adds points to it for the project's own rules;
+the pitch mode has the session write it.

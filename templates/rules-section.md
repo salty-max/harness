@@ -1,5 +1,6 @@
 ## Harness
 
+{{^light}}
 This project runs under a small harness (`harness.toml`, tools in `{{TOOLS}}/`). The rules
 below are checked by git hooks or by tools, so they are not advice.
 
@@ -16,9 +17,17 @@ below are checked by git hooks or by tools, so they are not advice.
   stop
 {{/lock}}
   (`board.ts set <id> --status waiting-test|waiting-review|ready-to-push|done`).
+{{/light}}
+{{#light}}
+This project runs under a light harness (`harness.toml`, `[project] profile = "light"`,
+tools in `{{TOOLS}}/`). One Claude session writes at a time, so there is no board, no card
+lock and no review gate. What the git hooks check:
+
+{{/light}}
 - **Checks go through q**: `bun {{TOOLS}}/q.ts check -- <the check>`. One verdict line,
   the log in `.cache/logs/`, the tree stamped. A push is refused for a tree with no
   passing check. Never pipe a check into `tail`; anything long goes to a file.
+{{^light}}
 {{#lock}}
 - **The board is the lock.** A `held:` line means another card got there first: drop
   that repository from yours (`set <id> --repos …` without it) and go on with the rest,
@@ -45,8 +54,26 @@ below are checked by git hooks or by tools, so they are not advice.
   the `reviewer` helper reads the packet, fix what it finds, then
   `bun {{TOOLS}}/review.ts <repo> "<verdict>"`, then one commit. A push is refused for a
   change no review stands behind (docs are waived).
+{{/light}}
 - **Commits**: Conventional Commits, lowercase subjects, no AI co-author or "generated
   with" line (the commit-msg hook refuses them).
+{{#light}}
+- **The no-kill hook** refuses a Bash call that signals a process another session may
+  share (below).
+
+What rests on discipline, with no hook behind it:
+
+- **Review before the commit**: the `reviewer` helper reads every code, data or rule
+  commit (source, tests that pin behaviour, build and config), once, and at most one
+  round: a second only if the first found a defect in code that then changed materially.
+  Never for docs. Throwaway work stays an uncommitted experiment, reviewed once when
+  kept.
+- **The `architect` helper is for design decisions** (a plan, a schema, a module
+  boundary, a security or data-loss risk), not for routine work.
+- **Foreign edits**: another tool (another agent, the owner's editor) may edit the tree
+  too. Commit only your own files, by explicit paths, and say so when you see foreign
+  uncommitted edits.
+{{/light}}
 - Ask before any push, release or deploy.
 - Rules this project keeps beyond these: `{{RULES}}`.
 
@@ -70,12 +97,21 @@ How sessions work together (behaviour: no hook checks these):
 - **A plan comes to the opener, not to a child in plan mode.** Leaving plan mode asks
   the user in the child's own window, where nothing routes it to the opener, so no
   child starts in it (`--plan` is refused). A task that needs a design settled first
+{{^light}}
   is a child on the stronger model, without `--plan`, whose task says: take your card,
   write your plan, set the card `waiting-review`, send the plan to your opener and
   stop. The opener asks the user. For a code task it moves the child to the project's
   default model (`set_session_model`) before it relays the answer quoted, because the
   relay wakes the child; a CLI child can't be moved, so its build is a new child on
   the approved plan.
+{{/light}}
+{{#light}}
+  is a child on the stronger model, without `--plan`, whose task says: write your plan,
+  send it to your opener and stop. The opener asks the user. For a code task it moves
+  the child to the project's default model (`set_session_model`) before it relays the
+  answer quoted, because the relay wakes the child; a CLI child can't be moved, so its
+  build is a new child on the approved plan.
+{{/light}}
 {{/opener}}
 {{^opener}}
 - **Questions go through the question tool** (`AskUserQuestion`, or `wrap_up`'s ask),
@@ -86,10 +122,20 @@ How sessions work together (behaviour: no hook checks these):
   or on the child's quote of the user's words with their scope (repository, sha range,
   push only). A push go never covers a deploy or a release: each is asked again.
 {{/opener}}
+{{^light}}
 - **Close a finished child yourself**: its work pushed (or dropped) and its card done,
   then `bun {{TOOLS}}/session.ts check <local_id>` and archive it (desktop) or
   `session.ts close` (CLI). Never wait to be told. Never one that waits on the user,
   holds an open card or has a follow-up on its way.
+{{/light}}
+{{#light}}
+- **One child at a time.** Nothing locks the tree, so two Claude sessions writing it at
+  once would commit each other's files. One child doing several small related tasks
+  beats several children (each rebuilds its whole context).
+- **Close a finished child yourself**: its work pushed (or dropped) and nothing of it
+  still running, then archive it (desktop) or `session.ts close` (CLI). Never wait to
+  be told. Never one that waits on the user or has a follow-up on its way.
+{{/light}}
 - **Pick each child's model from its task**: the project's default for mechanical work
   from a written brief, a stronger model at higher effort for judgment (prose, voice,
   security, design, a plan the user must approve).
@@ -106,8 +152,14 @@ How sessions work together (behaviour: no hook checks these):
   What passes is a job your command put in the background with `&`, then `kill $!` or
   `kill %1` in the same command. A background task of yours stops with TaskStop;
   anything else, report it.
+{{^light}}
 - **A problem found along the way gets fixed now**, under its own card, or handed to a
   new session at once. Never only mentioned in the report.
+{{/light}}
+{{#light}}
+- **A problem found along the way gets fixed now**, or handed to a new session at once.
+  Never only mentioned in the report.
+{{/light}}
 - **Review your own work before saying it is done**: read the diff, grep for leftovers,
   check each claim in the report, see CI's verdict. Chain a commit after the check with
   `&&`, never `;`.

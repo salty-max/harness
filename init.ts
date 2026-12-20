@@ -1,7 +1,12 @@
 /**
  * Adopts the harness in a project, in one command, from the harness repository:
  *
- *   bun init.ts [project folder] [--name n] [--check "<cmd>"] [--tools dir] [--dry-run] [--dirty] [--section-only]
+ *   bun init.ts [project folder] [--profile light|full] [--name n] [--check "<cmd>"] [--tools dir] [--dry-run] [--dirty] [--section-only]
+ *
+ * The profile (docs/design.md, "Profiles"): light, the default, for a project where one Claude
+ * session writes at a time (no board, no card lock, no review gate: the check stamp, the
+ * trailers and the no-kill gates stay); full for one where several write at once (the WoW
+ * family). It goes into a new harness.toml as `[project] profile`; an existing file keeps its own.
  *
  * It prints what it writes, then (idempotent: what is there is kept, a second
  * run only brings the copies up to date):
@@ -32,31 +37,37 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { sync } from "./harness-sync";
-import { type Config, linkedWorktree, parseConfig, projectTree, readToml, treeConfig } from "./config";
+import { type Config, type Profile, linkedWorktree, parseConfig, projectTree, readToml, treeConfig } from "./config";
 
 const SRC = dirname(new URL(import.meta.url).pathname);
 const read = (p: string) => readFileSync(p, "utf8");
 
-type Opts = { dir: string; name?: string; check?: string; tools: string; dry: boolean; dirty: boolean; section: boolean };
+type Opts = { dir: string; name?: string; check?: string; tools: string; profile: Profile; profileSet: boolean; dry: boolean; dirty: boolean; section: boolean };
+
+export const USAGE = 'usage: bun init.ts [project folder] [--profile light|full] [--name n] [--check "<cmd>"] [--tools dir] [--dry-run] [--dirty] [--section-only]';
 
 export function parseArgs(argv: string[]): Opts | string {
-  const o: Opts = { dir: process.cwd(), tools: "harness", dry: false, dirty: false, section: false };
+  const o: Opts = { dir: process.cwd(), tools: "harness", profile: "light", profileSet: false, dry: false, dirty: false, section: false };
   let dirSet = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--dry-run") o.dry = true;
     else if (a === "--dirty") o.dirty = true;
     else if (a === "--section-only") o.section = true;
-    else if (a === "--name" || a === "--check" || a === "--tools") {
+    else if (a === "--name" || a === "--check" || a === "--tools" || a === "--profile") {
       const v = argv[++i];
       if (!v) return `${a} takes a value`;
-      if (a === "--name") o.name = v;
+      if (a === "--profile") {
+        if (v !== "light" && v !== "full") return `--profile is light or full, not ${v}`;
+        (o.profile = v), (o.profileSet = true);
+      } else if (a === "--name") o.name = v;
       else if (a === "--check") o.check = v;
       else o.tools = v;
     } else if (a.startsWith("--")) return `unknown option ${a}`;
     else if (dirSet) return "one project folder only";
     else (o.dir = resolve(a)), (dirSet = true);
   }
+  if (o.section && o.profileSet) return "--section-only renders the profile harness.toml names: change [project] profile there";
   return o;
 }
 
@@ -70,18 +81,27 @@ export function detectCheck(dir: string): string {
   return "bun test";
 }
 
-export function renderToml(name: string, check: string, tools: string): string {
-  return `# The harness's config (docs: harness/docs/design.md in the harness repository).
+export function renderToml(name: string, check: string, tools: string, profile: Profile = "full"): string {
+  const head = `# The harness's config (docs: harness/docs/design.md in the harness repository).
 [project]
 name = "${name}"
-
+${profile === "light" ? `profile = "light"   # one Claude session writes at a time: no board, no card lock, no review gate\n` : ""}
 [tools]
 dir = "${tools}"
 
 [defaults]
 check = "${check}"
 rules = "CLAUDE.md"
-
+`;
+  if (profile === "light")
+    return `${head}
+# [hooks]           # what the light profile runs; set one to change it
+# trailers = true   # refuse AI co-author / "generated with" trailers
+# stamp    = true   # a push wants a passing check on the tree
+# lock     = false  # true: a Claude session's commit wants its running card (the full profile)
+# review   = false  # true: a push wants a recorded review (the full profile)
+`;
+  return `${head}
 # [hooks]
 # trailers = true   # refuse AI co-author / "generated with" trailers
 # lock     = true   # a Claude session's commit wants its running card
@@ -96,21 +116,29 @@ rules = "CLAUDE.md"
 `;
 }
 
-/** The switches a template's blocks follow: `lock` is `[hooks] lock`, `worktrees` is `[session] worktrees`, `opener` is `[session] decisions = "opener"`. */
-export type Flags = { lock: boolean; worktrees: boolean; opener: boolean };
-/** The defaults a project's config switches: the lock, every child in the one shared checkout, the decisions in the child. */
-export const DEFAULT_FLAGS: Flags = { lock: true, worktrees: false, opener: false };
-export const flagsOf = (c: Pick<Config, "hooks" | "session">): Flags => ({ lock: c.hooks.lock, worktrees: c.session.worktrees, opener: c.session.decisions === "opener" });
+/** The switches a template's blocks follow: `lock` is `[hooks] lock`, `worktrees` is `[session] worktrees`, `opener` is `[session] decisions = "opener"`, `light` is `[project] profile = "light"`. */
+export type Flags = { lock: boolean; worktrees: boolean; opener: boolean; light: boolean };
+/** The defaults a project's config switches: the lock, every child in the one shared checkout, the decisions in the child, the full profile. */
+export const DEFAULT_FLAGS: Flags = { lock: true, worktrees: false, opener: false, light: false };
+export const flagsOf = (c: Pick<Config, "hooks" | "session" | "profile">): Flags => ({ lock: c.hooks.lock, worktrees: c.session.worktrees, opener: c.session.decisions === "opener", light: c.profile === "light" });
 
+const BLOCK = /^\{\{([#^])(\w+)\}\}\n([\s\S]*?)^\{\{\/\2\}\}\n/gm;
 /**
  * A template filled in: its `{{#name}}…{{/name}}` blocks kept when that switch is on (`{{^name}}` when off),
- * each marker alone on its line and gone with it, then {{TOOLS}} and {{RULES}}. Blocks never nest.
+ * each marker alone on its line and gone with it, then {{TOOLS}} and {{RULES}}. A block may hold blocks of
+ * other switches (the outer one is settled first, then what it kept), never one of its own name.
  */
 export function fill(text: string, tools: string, rules: string, flags: Flags = DEFAULT_FLAGS): string {
-  const kept = text.replace(/^\{\{([#^])(\w+)\}\}\n([\s\S]*?)^\{\{\/\2\}\}\n/gm, (_m, kind: string, name: string, body: string) => {
-    if (!(name in flags)) throw new Error(`the template has a block for ${name}, which is no switch (${Object.keys(flags).join(", ")})`);
-    return flags[name as keyof Flags] === (kind === "#") ? body : "";
-  });
+  let kept = text;
+  for (let prev = ""; prev !== kept; ) {
+    prev = kept;
+    kept = kept.replace(BLOCK, (_m, kind: string, name: string, body: string) => {
+      if (!(name in flags)) throw new Error(`the template has a block for ${name}, which is no switch (${Object.keys(flags).join(", ")})`);
+      return flags[name as keyof Flags] === (kind === "#") ? body : "";
+    });
+  }
+  const stray = kept.match(/^\{\{[#^/]\w+\}\}$/m);
+  if (stray) throw new Error(`the template has a block marker ${stray[0]} with no match (or a block inside one of its own name)`);
   return kept.replaceAll("{{TOOLS}}", tools).replaceAll("{{RULES}}", rules);
 }
 
@@ -176,7 +204,7 @@ export function lackedGate(copy: string, tree?: string): string | undefined {
 export const gateSay = (agent: string, why: string): string => `${why}: add the \`hooks:\` block of templates/agents/${agent}.md in the harness repository to its frontmatter (its {{TOOLS}} is the project's tools dir)`;
 
 /** The Harness section a project's config renders. */
-export const renderSection = (c: Pick<Config, "toolsDir" | "defaults" | "hooks" | "session">): string =>
+export const renderSection = (c: Pick<Config, "toolsDir" | "defaults" | "hooks" | "session" | "profile">): string =>
   fill(read(join(SRC, "templates", "rules-section.md")), c.toolsDir, c.defaults.rules, flagsOf(c));
 const START = "<!-- harness:start -->";
 const END = "<!-- harness:end -->";
@@ -285,7 +313,7 @@ export function withIgnore(current: string | undefined, lines: string[]): string
 if (import.meta.main) {
   const o = parseArgs(process.argv.slice(2));
   if (typeof o === "string") {
-    console.error(`init: ${o}\nusage: bun init.ts [project folder] [--name n] [--check "<cmd>"] [--tools dir] [--dry-run] [--dirty] [--section-only]`);
+    console.error(`init: ${o}\n${USAGE}`);
     process.exit(2);
   }
   if (!existsSync(o.dir)) {
@@ -325,13 +353,15 @@ if (import.meta.main) {
   const tomlPath = join(o.dir, "harness.toml");
 
   // 1. the config
+  const fresh = renderToml(name, check, o.tools, o.profile);
   if (existsSync(tomlPath)) console.log("harness.toml: kept");
   else {
-    say(`write harness.toml (project ${name}, check "${check}", tools in ${o.tools}/)`);
-    put("harness.toml", renderToml(name, check, o.tools));
+    say(`write harness.toml (project ${name}, profile ${o.profile}, check "${check}", tools in ${o.tools}/)`);
+    put("harness.toml", fresh);
   }
   // (the merged file: an include's switches count as the project's own)
-  const conf = parseConfig(resolve(o.dir), existsSync(tomlPath) ? readToml(tomlPath, resolve(o.dir)) : (Bun.TOML.parse(renderToml(name, check, o.tools)) as any));
+  const conf = parseConfig(resolve(o.dir), existsSync(tomlPath) ? readToml(tomlPath, resolve(o.dir)) : (Bun.TOML.parse(fresh) as any));
+  if (existsSync(tomlPath) && o.profileSet && conf.profile !== o.profile) console.log(`profile: harness.toml says ${conf.profile}, kept (--profile only shapes a new file: change [project] profile, then run again)`);
   const tools = conf.toolsDir;
   const rules = conf.defaults.rules;
   console.log(`shape: ${existsSync(join(o.dir, ".git")) ? "one repository" : `${conf.repos.length} repositories under the folder`} (${conf.repos.map((r) => r.name).join(", ") || "none yet"})`);
@@ -394,7 +424,7 @@ if (import.meta.main) {
       console.log(`${rel}: kept${says.length ? ` (${says.join("; ")})` : ""}`);
     } else {
       say(`write ${rel}`);
-      put(rel, fill(read(join(SRC, "templates", "agents", `${agent}.md`)), tools, rules));
+      put(rel, fill(read(join(SRC, "templates", "agents", `${agent}.md`)), tools, rules, flagsOf(conf)));
     }
   }
 
@@ -417,5 +447,6 @@ if (import.meta.main) {
   }
 
   const first = conf.repos[0]?.name ?? name;
-  console.log(`\nDone${o.dry ? " (a dry run: nothing written)" : ""}. Nothing is committed: read the diff.\nYour first write in a session is its card:\n  bun ${tools}/board.ts add ${first} "<title>" --repos ${first}`);
+  const next = conf.profile === "light" ? `The light profile: no card to open. Before a push, the check:\n  bun ${tools}/q.ts check -- ${conf.defaults.check ?? check}` : `Your first write in a session is its card:\n  bun ${tools}/board.ts add ${first} "<title>" --repos ${first}`;
+  console.log(`\nDone${o.dry ? " (a dry run: nothing written)" : ""}. Nothing is committed: read the diff.\n${next}`);
 }

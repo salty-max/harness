@@ -1,0 +1,10 @@
+#!/bin/sh
+# The repository's check: the format, a warnings-as-errors build, the tests. What the push gate stamps.
+set -eu
+cd "$(dirname "$0")/.."
+command -v clang-format >/dev/null || { echo "check: clang-format is not installed" >&2; exit 1; }
+# tracked and new files alike (the first check runs before the first commit); vendored sources keep their own style
+git ls-files -z --cached --others --exclude-standard -- '*.c' '*.h' ':!:third_party/*' | xargs -0 clang-format --dry-run -Werror
+cmake --preset dev >/dev/null
+cmake --build --preset dev
+ctest --preset dev

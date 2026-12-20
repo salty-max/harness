@@ -53,6 +53,7 @@ defaults are for a one-repository project.
 ```toml
 [project]
 name = "geoguessr"                # used in messages and card ids
+profile = "light"                 # "full" (the default: no key) or "light"; init.ts writes light (see "Profiles")
 
 [state]                           # local state, never committed
 dir   = ".harness"                # board/, cache/ (events log, opened children) inside
@@ -509,6 +510,61 @@ instead. Not verified: the desktop app's permission card beside the pane and its
 notice (the desktop can't be captured from a session: the first real push there
 shows it), and the kit's hold flow, which the 2.1.295 test kit doesn't raise
 (`push.test.tsx` tests the pure parts).
+
+**Profiles (20 December 2026, from 2D6).** 2D6 went light in its commit
+`6d703623`: its owner runs one dispatcher and one child at a time, so the board
+and its lock guarded nothing (and never covered his GPT and Codex sessions), and
+the review gate tied to the tree's hash was the main friction (« packet past the
+remote » refusals, a clean worktree needed whenever foreign untracked files sat
+in the tree). The light profile is that change made a choice of the harness:
+`[project] profile = "light"` turns the lock and the review gate off by default
+(`config.ts`: an explicit `[hooks]` switch still wins, and `doctor.ts` names a
+light profile with the lock, the review gate or worktrees on, since its rules
+section speaks of none of them). What stays a gate: the check stamp on a push,
+the trailers on a commit and a push, the helpers' and the session's no-kill
+hooks. What becomes a habit, written in the rules section: the reviewer once
+per code, data or rule commit, at most one round; the architect for design;
+committing only your own files when foreign edits sit in the tree; one child at
+a time. The rules template is still one file: `{{#light}}`/`{{^light}}` blocks
+beside the others, and `fill` now settles a block inside another of another
+switch (outside in, so the light wording of the opener's plan bullet sits inside
+`{{#opener}}`); the full renderings are byte for byte what they were for every
+combination of the other three switches (checked against the template before
+the change). The reviewer's template takes the same switch (light: it reads the
+diff, not a packet), and `session.ts` leaves every card out of a light child's
+prompt and doesn't refuse to close a child for having none. A file with no
+profile is full: the WoW family, hundo and Jellycat set up before the profiles
+and keep their behaviour with no edit. `init.ts` writes `profile = "light"` into
+a new file unless `--profile full`, so light is what a new project starts with;
+an existing file keeps its own (`--section-only` renders it). The light profile
+still vendors every tool (board, packet, review, session's prompt): one copy
+set for both profiles, so switching is one line and `--section-only`.
+
+**A repository from a pitch (20 December 2026).** `new.ts <folder> --stack
+<stack>` makes the folder and its git repository (`main`, no remote), copies the
+stack's skeleton from `templates/stacks/<stack>/`, runs its setup, then
+`init.ts` with the stack's check, light. A stack is a folder with `stack.json`
+(`about`, `check`, `setup`) and files that end in `.tmpl`, so the harness's own
+`bun test` and tools never read them (a `package.json` or a test file there
+would be picked up), with `_` for a leading dot and `{{NAME}}`, `{{PREFIX}}`,
+`{{PREFIX_UPPER}}`, `{{TOOLS}}` filled in paths and text. Two stacks: `ts`
+(2D6's conventions: oxlint, prettier, tsc and `bun test` behind `bun run check`,
+`minimumReleaseAge`, exact versions, the tools folder out of the linters) and
+`c` (C17, CMake presets with Ninja, warnings as errors on every compiler,
+CTest, clang-format, `sh scripts/check.sh`: Marrow's draft, §15, without its
+vendored test header, which the project brings in when it vendors its first
+dependency). Each has one test and a check that passes on the bare skeleton, so
+`q.ts check` stamps on day one and the push gate works from the first commit. A
+file already in the folder is kept, so a folder with docs in it takes the
+skeleton around them. What is the project's own is not templated: the session
+writes CLAUDE.md above the block, the README and `docs/decisions.md` from the
+pitch, by `skills/harness-init/project-claude.md` (the owner's universal rules
+with their reasons, and the blocks a pitch brings: someone else's IP, a game,
+an engine, C, TypeScript, a server, transcribed data, text a user reads). A
+template with blanks would read as one; the guide keeps the rules in one place
+and the wording the project's. The skill asks at most three questions (the
+name, the stack, private or public), only those the pitch leaves open, and
+offers GitHub last, keeping it local unless the user says otherwise.
 
 A one-repository project: root = the repository; the repo's name is
 `project.name`; the lock's unit (a card's `repos`) is that name. The name need

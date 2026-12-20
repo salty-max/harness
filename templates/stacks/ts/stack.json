@@ -1,0 +1,5 @@
+{
+  "about": "TypeScript on bun: oxlint, prettier, tsc and bun test behind one check",
+  "check": "bun run check",
+  "setup": [["bun", "install"]]
+}

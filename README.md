@@ -2,9 +2,13 @@
 
 A small harness for working with Claude Code sessions on a project, extracted
 from the WoW addons family's (25 files of bun/TypeScript and git hooks, no
-dependencies). What it gives a project:
+dependencies). Two profiles: **light**, what `init.ts` sets up unless told
+otherwise, for a project where one Claude session writes at a time (the check
+stamp, the trailers and the no-kill gates; the reviewer a habit written in
+CLAUDE.md), and **full**, for one where several write at once (everything
+below). What it gives a project:
 
-- **a task board** (`board.ts`): one Markdown card per task, and the board is
+- **a task board** (`board.ts`, full profile): one Markdown card per task, and the board is
   the lock: a Claude session's commit is refused unless its running card names
   the repository and nobody else's card came to hold it first (a project whose
   every child works in a git worktree of its own sets `[hooks] lock = false`
@@ -16,7 +20,7 @@ dependencies). What it gives a project:
   `check` at a time on the machine (`queue.ts`), each stopped past a time limit
   (`[checks] queue_limit`, 30 minutes by default); **git hooks**: no AI trailers, no push of an
   unchecked or unreviewed tree
-- **a review packet and a verdict** (`packet.ts`, `review.ts`): the reviewer
+- **a review packet and a verdict** (`packet.ts`, `review.ts`, full profile): the reviewer
   reads the packet, the verdict attests the tree, before the commit
 - **a gate on killing** (`nokill.ts`): a hook in the reviewer's and
   architect's frontmatter refuses a command that kills, signals or stops a
@@ -40,9 +44,16 @@ of them):
 
 ```bash
 bun init.ts ~/code/my-project --dry-run     # what it would write
-bun init.ts ~/code/my-project               # writes harness.toml, vendors the tools into harness/, installs hooks,
+bun init.ts ~/code/my-project               # writes harness.toml (light), vendors the tools into harness/, installs hooks,
                                             # merges the permission asks, adds the reviewer helper and a CLAUDE.md section
+bun init.ts ~/code/my-project --profile full   # the board, its lock and the review gate too
 ```
+
+A new project from nothing: `bun new.ts ~/code/my-game --stack ts|c` makes the
+repository (`main`, no remote), lays a skeleton with one test and a passing
+check (`templates/stacks/`), then runs `init.ts` with that check. The
+`harness-init` skill drives it from a pitch and writes the project's CLAUDE.md,
+README and `docs/decisions.md` (`skills/harness-init/project-claude.md`).
 
 A project whose own safeguards stand in for a permission ask leaves it out
 with `[asks] skip = ["Bash(git push *)", …]` in `harness.toml` (exact strings
