@@ -201,11 +201,11 @@ skeleton, the harness); the session writes what must be the project's own
    tested there, and the rest is prose; read CLAUDE.md once more against
    `project-claude.md` instead.
 6. **Prove the gates once**, with nothing committed: the installed commit-msg
-   hook refuses a co-author line, and `bun harness/hooks.ts status` shows the
-   hooks:
+   hook refuses an AI co-author line (a person's passes), and `bun
+   harness/hooks.ts status` shows the hooks:
 
    ```bash
-   mkdir -p .cache && printf 'test\n\nCo-Authored-By: x <x@y>\n' > .cache/msg
+   mkdir -p .cache && printf 'test\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n' > .cache/msg
    "$(git config core.hooksPath)/commit-msg" .cache/msg   # exits 1, refused
    ```
 7. **Check and commit**, chained: `bun harness/q.ts check -- <the check> &&
