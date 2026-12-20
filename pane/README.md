@@ -54,9 +54,12 @@ family's own parts (the kit, the addons) are the family's repositories and
 appear in its pane only.
 
 **Other projects** have a block of their own under the Sessions box
-(`OTHER PROJECTS · 1`, drawn only with another project): per project its live
+(`OTHER PROJECTS`, drawn only with another project where something goes
+on): per project with a live session or something waiting on you, its live
 sessions, how many wait on you, how many cards wait on you (test, review,
-a push's go), and its **dispatcher** with a **Go** button. The status line
+a push's go), and its **dispatcher** with a **Go** button (blank without
+one). A project with nothing live and nothing waiting is no row (20
+December 2026). The status line
 keeps the sessions waiting on you across every project (nothing else says
 so), the rest of it is this project's.
 
@@ -105,15 +108,19 @@ holds the gates, the part of the harness that runs in code.
 - **Header** (no box, a rule under it, 25 October 2026): the harness's
   name, when the numbers last changed and Refresh, then the plan's rate
   limits as meters (green, amber from 80%, red from 95%), each with its
-  reset; past 80% the title names the fullest window (`· seven day at
+  reset, once they are read (no `limits: …` line before); past 80% the title
+  names the fullest window (`· seven day at
   86%`). They stack where they don't fit side by side (a bar of 8 at
-  least), and under 64 columns, named `5h` and `7d`. The
+  least), and under 64 columns, named `5h` and `7d`. Then the **cost line**
+  (20 December 2026): `cost $4,181 est. at list price, since 12 Oct · today
+  $20.10`, the project's total over every transcript of its folder ("The
+  cost" below), absent until `bin/cost.ts` first ran. The
   settings' model, mode, context window, ask rules and subagent model were
   rows of a box until 25 October 2026: the settings are one file away.
 - **Main session** (its model's colour), laid out as the other
   boxes: `PLANNING` or `BUILDING` and the model of its last call, the
-  session's title after it (cut first), its state on the right (idle,
-  working, the helpers running); the context as a meter to the box's
+  session's title after it (cut first), its state on the right in plain
+  words (`idle`, `working`, `reviewer running`, no brackets); the context as a meter to the box's
   edge; the effort, and the cost on the right (the state on a line of its
   own under 64 columns). The phase is the
   transcript's permission mode, the last one its transcript records
@@ -138,7 +145,9 @@ holds the gates, the part of the harness that runs in code.
   upstream and its tip not yet, the commits after the tip its findings'
   fixes),
   amber while one isn't; with nothing to push the box is its title and
-  `nothing to push`, no meters. At work only while a
+  `nothing to push`, no meters. Its title is `GATES` alone, a spinner after it
+  only while a q.ts run goes on (the `q · hooks · review [ - ]` it carried went
+  on 20 December 2026). At work only while a
   q.ts run goes on, in any session, the run named under the meters (`q
   check · yonder`, `+1` for more). A check waiting its turn in the machine's
   queue (`[checks] queue = true`, queue.ts) is said under it, dim, `waiting ·
@@ -150,11 +159,21 @@ holds the gates, the part of the harness that runs in code.
   while a project's `[checks] queue` is on. A ticket belongs to the project whose
   folder holds its `where` (a worktree under it too), else to the one that has
   a repository of its name.
+- **A light project** (`[project] profile = "light"`, 20 December 2026) has in
+  the gates' place one box a repository: its name and `HEAD 7d6eb4e`, the
+  check stamp on the right (`checkMark`: `✓ 6m`, `· 2d old`, `✗ 3m exit 1`,
+  `no check`; a spinner and the run while q.ts runs there), and under it
+  `4 to push` or `nothing to push` (`no remote`), then `3 files uncommitted`
+  or `no uncommitted edits` (`git status --porcelain`, read for a light
+  project alone). No board, locks or repositories' box, no review or card
+  column, no empty box standing for them; its status line counts a stamped
+  push as ready (there is no review gate). The snapshot's `light` lists those
+  projects, `isLightPane` in `hooks/scope.ts` says whether the pane draws one.
 - **Helpers**, fanned out from the gates (up to four from 100 columns,
   three from 66): running ones first, then the family's that worked today,
   the busiest first (by runs, then the latest), the Opus ones (the
   reviewer, the architect) among them; a helper that never ran today isn't
-  drawn. Each with its model, status, runs and tokens (or its live context
+  drawn. Each with its model and state (`opus 5.5 · idle`), runs and tokens (or its live context
   and calls). A running Opus helper says the moment it was called at
   beside its name (`reviewer · before a push`: `momentOf` in
   `hooks/format.ts`, the reviewer's the push, the architect's read from
@@ -172,8 +191,10 @@ holds the gates, the part of the harness that runs in code.
   live part, an Opus helper at work, is what the fan-out draws.
 - **Back to lead** (one row): the last helper's handback, tokens and time;
   "handing back" while a helper of this session has just finished and the
-  shared numbers don't have its figures yet. Drawn with the helpers only.
-- **Repositories**: each family repository's newest check stamp
+  shared numbers don't have its figures yet. Drawn only while a handback
+  comes in (`HANDBACK_MS`), with the merge and its line: at rest it was an
+  empty box (20 December 2026).
+- **Repositories** (a full project's): each family repository's newest check stamp
   (`.git/harness/check-<tree>`, read through `addon-kit/q.ts`) and review.
   `✓ 12m`: HEAD's tree is stamped, so a push of HEAD passes pre-push.
   `✓ 12m +edits`: the same, with edits made after the check. `◐ 12m commit`:
@@ -181,13 +202,15 @@ holds the gates, the part of the harness that runs in code.
   `· 2d old`: the last check was on something else. `✗ 3m exit 1`: the
   last check run (q.ts's `.cache/logs/check.log`, a link to the newest run's
   log of its own) failed after the newest stamp. The review is HEAD's verdict, else the newest, as
-  `addon-kit/review.ts` records it in `.git/harness/review-<sha>` (its
-  first line, the `verdict:` prefix dropped; green when clean, amber with
-  findings), else the newest packet in `.cache/review/`. Said before it,
-  why it doesn't count: `older` (on another commit), and where something
+  `addon-kit/review.ts` records it in `.git/harness/review-<sha>`, else the
+  newest packet in `.cache/review/`, said in one word (`reviewWord`, 20
+  December 2026; the verdict's sentence, cut mid-word, is the log's to say):
+  `reviewed` (green), `4 findings` (amber, the count read from the verdict),
+  `older review` (on another commit), and where something
   waits to be pushed, `partial` (its packet's range starts after the
   upstream, or ended with an earlier push: the push sends commits its
-  reviewer didn't read) or `no packet` (no range recorded with it). A dot before a
+  reviewer didn't read) or `no packet` (no range recorded with it); `packet
+  only`, `no review`. A dot before a
   name says who holds it (`addon-kit/board.ts`'s lock): `●` cyan while a
   running card names it (a session is at work there), `○` amber while
   only cards stopped mid-task do (blocked, or waiting on the user: their
@@ -202,11 +225,15 @@ holds the gates, the part of the harness that runs in code.
   nothing to push, not held, no failed check, no worktree with work) isn't a
   row: "12 more stamped, nothing to push". Without `trees.ts` (older tools)
   the rows show the main checkout alone.
-- **Sessions** (this project's): one row a live session, waiting on you first, then busy,
+- **Sessions** (this project's, `SESSIONS · 2 live`): one row a live session, waiting on you first, then busy,
   then idle: its status (a spinner while busy, amber while it waits on
-  you, with what for: "permission prompt"), its title, its main loop's
+  you, with what for: "permission prompt"), its title (`(dispatcher)` after
+  the project's dispatcher's, which has no row of its own above the list
+  any more), its main loop's
   last model with `plan` or `build` before it (the mode its transcript
-  last recorded) and its helpers running, its newest open card's status (else its newest done one, dim),
+  last recorded) and its helpers running, its newest open card's status (else its newest done one, dim;
+  the column only where some session has a card, blank for one with none,
+  never in a light project),
   how long since its status changed, and **Open** for a desktop session:
   the press hands the desktop app the session's own link
   (`/usr/bin/open claude://claude.ai/epitaxy/<its desktop id>`; the
@@ -240,18 +267,21 @@ holds the gates, the part of the harness that runs in code.
   <account>/<org>/<local id>.json`, an internal format, read only, its
   `spawnedFrom.sessionId` kept in `~/.cache/harness-view/spawned.json`). A
   child whose opener isn't live stands alone.
-- **Locks** (26 October 2026): who works where, by the board's own lock. The
+- **Locks** (26 October 2026): who works where, by the board's own lock. Drawn
+  only when it says what the repositories' dots don't (20 December 2026): a
+  session waiting behind another's card, a holder whose session is gone, a
+  write off the lock; never in a light project or one that keeps a list. The
   snapshot's `locks` (`readLocks` in `bin/snapshot.ts`) are `board.ts`'s
   `holders`, not a copy of its rules: per repository the session whose
   running card came first (cyan, `(session gone)` when it isn't live: it
   still holds), the other sessions' running cards after it (`then …`, red:
   told to wait), and the cards stopped mid-task there (`stopped …`, amber:
   blocked, or waiting on the user). A session's own later cards hold with it
-  and are not queued. One row per held repository, the others (stopped cards
-  only) folded into one line. Without `board.ts` there is no `locks`: the
-  box says so and the Repositories' dots remain. A project that keeps a list
-  (`[hooks] lock = false`) has no lock rows and no off-the-lock marks: the box
-  says "the lock is off" when every project shown is one. **Off the lock** (red
+  and are not queued. One row per held repository; a repository only stopped
+  cards name is the Repositories' `○` alone. Without `board.ts` there is no
+  `locks` and no box: the Repositories' dots remain. A project that keeps a
+  list (`[hooks] lock = false`) has no lock rows and no off-the-lock marks.
+  **Off the lock** (red
   `⚠`): the snapshot's `slips`, a session that wrote lately (20 minutes) in
   a repository where `board.ts`'s `mayWrite` refuses it, its words kept: no
   running card of its own names it, or another session's came to hold it
@@ -259,24 +289,25 @@ holds the gates, the part of the harness that runs in code.
   under a family repository (a helper's rows carry its session's id, so a
   builder sent into a held repository is its session's slip). Not a dirty
   tree: that can't say who wrote it.
-- **Today**: tokens by model from every transcript under
+- **Today's tokens** are no box any more (20 December 2026): the day's
+  dollars are the cost line's, the tokens by model family the status line's.
+  The snapshot still counts them from every transcript under
   `~/.claude/projects/**/*.jsonl` (each assistant message once, by its id,
-  local day), with the share of cache reads. It counts on its own, not
-  through `addon-kit/usage.ts` (25 October 2026): usage.ts answers what a
-  card or a commit cost, in dollars, from one session's transcripts and
-  too slow to run each two seconds; this is a live figure by model. Both
-  read the same transcripts and count each message once by its id.
+  local day), on its own, not through `usage.ts` (25 October 2026), which
+  answers what a card or a commit cost from one session's transcripts.
 - **Board**: the cards in `~/code/wow-addons/board/*.md` (and each other project's board), written by
-  `addon-kit/board.ts` and read with its own parser. Waiting and
-  ready-to-push cards first, then blocked ones, then running, done cards
-  only the newest three (the rest a count). Each card's repositories (`wow-data+yonder`), its status
+  `addon-kit/board.ts` and read with its own parser (`boardRows`, 20
+  December 2026): running cards first, then blocked ones, then the newest
+  four waiting or ready to push, the rest one line (`+ 9 more waiting on
+  you, 37d to 44d old`); done cards are a count in the header (`3 done
+  today`), no rows. No box on a light project or an empty board. Each card's repositories (`wow-data+yonder`), its status
   in its colour (waiting on you amber, running cyan, blocked red, done
   green); a blocked card says the repositories it waits for (those of its
   own another session's running card holds; that card is on the board
   too), or "free now" once nothing holds them (in a project with no lock,
   only the card it was told to wait on, `blocked --on`). The header counts what waits on you,
   what runs and what is blocked.
-- **Session log**: the last 6 events of today, or of the last 12 hours until midday (just after midnight it isn't blank), newest first: the time, the
+- **Log** (`LOG ●`, the beat says it is live): the last 6 events of today, or of the last 12 hours until midday (just after midnight it isn't blank), newest first: the time, the
   source in its colour (a helper as `opus:reviewer`), the repository and
   what happened, a figure on the right in its status's colour (stamped,
   failed, spawn, 86k tok, allowed).
@@ -301,11 +332,50 @@ holds the gates, the part of the harness that runs in code.
   as it starts, removed before its verdict is logged): the snapshot's
   `gates`, those whose process lives and started no later than the run.
 
-  Each project's switches are read from its `harness.toml` by the snapshot
-  itself (`switchesOf`, its `include` followed, a file it can't parse the
-  defaults: the lock on, no queue; never config.ts, whose `HARNESS_ROOT` may name
-  another project): `[hooks] lock` (a project with it false is in `unlocked`),
-  `[checks] queue`.
+  Each project's switches are read from its `harness.toml` through the
+  project's own `config.ts` (`switchesOf`, 20 December 2026: its `readToml`,
+  the `include` followed, then `parseConfig` with the root given, never
+  found, so its `HARNESS_ROOT` doesn't matter): `[project] profile` (a light
+  project is in `light`), `[hooks] lock` (false is in `unlocked`; a light
+  profile implies it), `[checks] queue`. A tools folder without that
+  `config.ts`, or a file it refuses, is the defaults: full, the lock on, no
+  queue.
+
+### The cost
+
+`bin/cost.ts` (20 December 2026) sums each project's estimated cost: every
+transcript folder under `~/.claude/projects` named after the project's
+folder or one under it, kept when its transcripts' `cwd` is under the
+project and under no deeper project (`transcriptFolders`), each session's
+transcript and its helpers' (`<session>/subagents/*.jsonl`). The replies are
+read and priced by the project's own `usage.ts` (`turns`, `units`: list
+prices by model family), and each counts once across the whole project by
+its message id and request id (`sumReplies`): a forked child's transcript
+carries its opener's replies, and they count once. The figure is a floor (a
+transcript deleted before cost.ts first read it is gone) and an estimate (a
+subscription isn't billed by the token).
+
+Read once: `~/.cache/harness-view/spend/<the project's folder, named as
+Claude Code names it>/` keeps one file a
+transcript (its size, how far it was read, each reply's hashed key, dollars
+and time), and a later run reads only the lines a file gained (a line not
+yet ended waits; a shorter file is read again whole). A transcript Claude
+Code deletes keeps its replies there, so a total never drops; one still on
+the disk counts only while it is the project's (a project added under it
+takes its transcripts away, their entries leaving the parent's cache, rather
+than both counting them). A transcript
+that can't be read keeps what it had, and the run goes on. A cold run
+over the machine's five projects took 11.6 s, a warm one 0.4 s. It writes
+`~/.cache/harness-view/cost.json` (`{ at, day, projects: [{ project, usd,
+today, since, replies }] }`); the snapshot attaches it as `cost` and starts
+cost.ts, detached, once the file is a minute old (`COST_MS`;
+`HARNESS_COST=off` never, nor while `cost.lock` is held). cost.ts holds
+`cost.lock` while it runs, its pid in it (taken over after ten minutes, and
+let go only by the run whose pid it holds), so many sessions' reads start one
+run. The snapshot's git reads take no optional lock (`GIT_OPTIONAL_LOCKS=0`):
+a light project's `git status` every read never holds `.git/index.lock`
+against a session's commit. Nothing is
+written into a project, and nothing leaves the machine.
 
 ### Skills
 
@@ -330,8 +400,8 @@ its steps were followed.
 Every box of the diagram is the pane's width, one column at every width
 (the mock-up's three columns, then two, until 25 October 2026); the width
 decides only the header's limits (side by side from 64), the helpers'
-count, Today beside the Board from 80 and the repositories' two columns
-from 96. Every column truncates rather than wraps.
+count and the repositories' two columns from 96 (Today stood beside the
+Board from 80 until 20 December 2026). Every column truncates rather than wraps.
 Boxes side by side stand two columns apart, stacked ones a row apart,
 except where a line of the diagram joins them.
 
@@ -378,7 +448,7 @@ pane itself redraws only when a number moved. It moves when work does:
   for the beat that blinked the whole border before, 21 October 2026);
 - the spinners (braille) turn while what they stand for works: the gates
   while a q.ts run goes on, the session in a turn, a helper while it runs;
-- bars and figures (Today, the context, the gates' meters, the helpers'
+- bars and figures (the context, the gates' meters, the helpers'
   shares) roll to a new value in half a
   second, and up from nothing as the pane opens;
 - a new log line blinks its mark for six seconds;
@@ -444,7 +514,7 @@ their day totals are today's only (the tokens, the helpers' runs: the rows and t
 The status line under the prompt (`$.ui.status`) says what claude-hud does
 not: this session's phase and model first (`planning opus 5.5`, `building
 sonnet 5.5`, `(want opus)` after a wrong one), then cards waiting, agents running, the repositories with something to
-push that are ready (stamped and reviewed, `ready to push 0/6`; nothing
+push that are ready (stamped and reviewed, stamped alone in a light project, `ready to push 0/6`; nothing
 when none waits), today's tokens by model family. One line, beside claude-hud, which is left
 untouched. `/harness` opens the pane again once closed.
 
@@ -605,7 +675,7 @@ can't be captured from a session):
   as text in `terminal.txt` to measure columns and steps (`22 22.8 0.08`:
   each 80 ms frame). The file tree's pane is turned off for that session.
   It is a real session: run from a terminal, its turn lands in
-  `~/.claude/projects` and in the pane's Today (from inside a session it
+  `~/.claude/projects` and in the day's figures (from inside a session it
   saves no transcript), and it shows in the Sessions box while it runs. It
   caught the beat's blink, which a still can't.
 

@@ -1,10 +1,12 @@
 import type { RenderSurface } from 'claude-code'
 import { describe, expect, mock, test } from 'claude-code/testing'
 
-import type { Snapshot } from '../types'
+import type { BoardCard, Snapshot } from '../types'
+import { dollars, shortDate } from './format'
 import {
   agentColor,
   bar,
+  boardRows,
   branch,
   centre,
   checkMark,
@@ -21,6 +23,7 @@ import {
   modelName,
   PALETTE,
   resetIn,
+  reviewWord,
   sourceColor,
   sourceLabel,
   statusLine,
@@ -222,7 +225,7 @@ describe('numbers', () => {
   })
 })
 
-test('the pane draws the board, the checks and the day on every surface', async ($, on) => {
+test('the pane draws the board and the checks on every surface, nothing for what has nothing to say', async ($, on) => {
   const runs: string[][] = []
   on('process.run', ($, e) => {
     runs.push([...e.argv])
@@ -247,16 +250,26 @@ test('the pane draws the board, the checks and the day on every surface', async 
       await has(bodyColumns >= 64 ? 'WOW-ADDONS HARNESS' : 'HARNESS')
       // This session's phase and model, its box's title: building here (no plan mode recorded), on Opus.
       await has('BUILDING')
-      await has(/^GATES /)
-      await has(/^back to /)
+      // The gates' title alone at rest (no spinner, no list of what they are), and no way back to the lead
+      // without a handback coming in; no Today box (its figure is the cost line's) and no `limits: …` before they're read.
+      await has(/^GATES$/)
+      await has(/^back to /, false)
+      await has('TODAY', false)
+      await has(/^limits/, false)
       // No planner: the Opus helpers fan out with the others, the busiest today first.
       await has('second opinions', false)
       await has('reviewer')
       await has('Explore')
+      // A helper's box: its model and state in plain words, its day's runs; no brackets, no dot.
+      await has('opus 5.5 · idle')
+      await has('2 runs · 190k tok')
+      await has(/\[ IDLE \]/, false)
       await has('The harness panel')
       await has(/^1 waiting on you$/)
       await has('1/2 pushable')
-      await has('no findings 6b545ad')
+      // A verdict is one word in the repositories' box: its sentence is the log's.
+      await has('reviewed')
+      await has('no findings 6b545ad', false)
       await has(/✗ \d+\w exit 1/)
       // The log, newest first: the repository, then what happened, its figure on the right.
       const log = await ui.findAll({ type: 'Text', text: /check: FAILED|reviewer done|running → waiting-test|f4ab31a no findings/ })
@@ -542,8 +555,8 @@ test("the locks: who holds a repository and who waits, a session off the lock, t
       await has(' (session gone)')
       await has('1 held')
       await has('⚠ 1 off the lock')
-      // The repository only a stopped card names is folded into a line, not a row.
-      await has('1 more with stopped cards only: goodwill')
+      // The repository only a stopped card names is the repositories' ○ to say, not a line here.
+      expect([at, (await ui.find({ text: /stopped cards only/ })) === undefined]).toEqual([at, true])
       await has('└ The child session')
       await ui.unmount()
     }
@@ -575,14 +588,50 @@ test('the gates count what waits to be pushed alone: stamped, reviewed, both', a
   expect(toPush([{ ...row('older format', 1, true, true), review: { sha: 'f4ab31a', at: 0, verdict: 'clean', isCurrent: true } }]).reviewed).toBe(0)
 })
 
-test("the repositories' box says first why a verdict doesn't count: older, partial, no packet", async ($, on) => {
+describe('the decluttered pane, in numbers', () => {
+  test('a review in one word, the findings counted', () => {
+    const r = (verdict: string | null, extra: object = {}, ahead = 0) => ({ ahead, review: { sha: 's', at: 0, verdict, isCurrent: true, base: 'b', covers: true, ...extra } })
+    expect(reviewWord({ review: null }).text).toBe('no review')
+    expect(reviewWord(r(null)).text).toBe('packet only')
+    expect(reviewWord(r('no findings')).text).toBe('reviewed')
+    expect(reviewWord(r('one reviewer round: 4 findings fixed')).text).toBe('4 findings')
+    expect(reviewWord(r('reviewer: 1 finding')).text).toBe('1 finding')
+    expect(reviewWord(r('no findings', { isCurrent: false })).text).toBe('older review')
+    expect(reviewWord(r('no findings', { covers: false }, 2)).text).toBe('partial')
+    expect(reviewWord(r('no findings', { covers: false, base: null }, 2)).text).toBe('no packet')
+    // (nothing to push: what the review read doesn't matter)
+    expect(reviewWord(r('no findings', { covers: false }, 0)).text).toBe('reviewed')
+  })
+
+  test('the board: running first, the newest four waiting, the rest folded, done ones a count', () => {
+    const card = (id: string, status: string, updated: string): BoardCard => ({ id, repo: 'r', title: id, status, session: id, updated, summary: '' })
+    const waits = Array.from({ length: 7 }, (_, i) => card(`w${i}`, i % 2 ? 'waiting-test' : 'ready-to-push', `2026-11-0${i + 1}T00:00:00Z`))
+    const rows = boardRows([...waits, card('done1', 'done', '2026-12-20T00:00:00Z'), card('run', 'running', '2026-12-20T00:00:00Z'), card('stuck', 'blocked', '2026-12-19T00:00:00Z')])
+    expect(rows.shown.map(c => c.id)).toEqual(['run', 'stuck', 'w6', 'w5', 'w4', 'w3'])
+    expect(rows.folded.map(c => c.id)).toEqual(['w2', 'w1', 'w0'])
+    expect(rows.done).toBe(1)
+  })
+
+  test('the cost reads in dollars, cents under a hundred; its start as a short date', () => {
+    expect([dollars(43.234), dollars(4178.07), dollars(0)]).toEqual(['$43.23', '$4,178', '$0.00'])
+    const now = new Date(2026, 11, 20).getTime()
+    expect([shortDate(new Date(2026, 9, 12).getTime(), now), shortDate(new Date(2025, 0, 3).getTime(), now)]).toEqual(['12 Oct', '3 Jan 2025'])
+  })
+
+  test('a light project has no review gate: a stamped push is ready', () => {
+    const repos = SNAPSHOT.repos.map(r => ({ ...r, review: null }))
+    expect([toPush(repos).ready, toPush(repos, true).ready]).toEqual([0, 1])
+  })
+})
+
+test("the repositories' box says a review in one word: reviewed, or why it doesn't count (partial, no packet)", async ($, on) => {
   const review = (extra: object) => ({ sha: 'f4ab31a', at: SNAPSHOT.at, verdict: 'clean (2 findings fixed in a long verdict that runs past the cell)', isCurrent: true, ...extra })
   const repo = (name: string, ahead: number, extra: object) => ({ ...SNAPSHOT.repos[0]!, name, ahead, review: review(extra) })
   const snap: Snapshot = {
     ...SNAPSHOT,
     repos: [
       repo('ready', 1, { base: 'a'.repeat(40), covers: true }),
-      repo('partial', 2, { base: 'a'.repeat(40), covers: false }),
+      repo('halfway', 2, { base: 'a'.repeat(40), covers: false }),
       repo('unpacked', 1, { base: null, covers: false }),
       repo('stale', 0, { isCurrent: false }),
       // Nothing to push: what its review read doesn't matter.
@@ -596,10 +645,10 @@ test("the repositories' box says first why a verdict doesn't count: older, parti
   on('session.surfaces', () => ({ value: ['desktop'] }))
   const ui = await $.ui.mount({ plugin: 'harness-view', surface: 'terminal', ...PANE, props: { ...PANE.props, bodyColumns: 110 } })
   await ui.press({ key: 'refresh' })
-  // Once each (partial, unpacked, stale): the ready row and the one with nothing to push say none.
-  const states = await ui.findAll({ type: 'Text', text: /^(older|partial|no packet) $/ })
-  expect(states.map(t => t.text).sort()).toEqual(['no packet ', 'partial '])
-  expect((await ui.findAll({ type: 'Text', text: /long verdict that runs past the cell\) f4ab31a$/ })).length).toBe(3)
+  // One word a row: the ready one reviewed, the partial and the unpacked ones why not; the verdict's sentence is the log's, never here.
+  const words = await ui.findAll({ type: 'Text', text: /^(reviewed|partial|no packet|older review)$/ })
+  expect(words.map(t => t.text).sort()).toEqual(['no packet', 'partial', 'reviewed'])
+  expect(await ui.find({ text: /long verdict that runs past the cell/ })).toBeUndefined()
   // The two stamped ones with nothing to push are a count, not rows.
   expect(await ui.find({ text: '2 more stamped, nothing to push' })).toBeDefined()
   await ui.unmount()
@@ -637,7 +686,9 @@ test("the repositories' box: a worktree with work is a row under its repository,
     await has('● 1 held · ', false)
     await has(' · on a-run')
     await has(' · on hundo', false)
-    await has('the lock is off ([hooks] lock = false): the board is a list')
+    // (the Locks box isn't drawn: a list holds nothing, so it has nothing to say)
+    await has('the lock is off ([hooks] lock = false): the board is a list', false)
+    await has(/^LOCKS/, false)
     await has('nothing held', false)
   })
   // a worktree with work: its row, with what no remote has and what is uncommitted, and the repository is not quiet; a clean one is no row
@@ -730,8 +781,9 @@ test('the gates are at work only while a q.ts run goes on, not for a helper or t
       await ui.press({ key: 'refresh' })
       const at = `${surface} ${gates.length} runs`
       const isOn = gates.length > 0
+      // (the spinner is there only while a run goes on: at rest the title stands alone)
       const spin = await ui.find({ key: 'gates-state-spin' })
-      expect([at, (spin?.props.props as { on?: boolean } | undefined)?.on]).toEqual([at, isOn])
+      expect([at, (spin?.props.props as { on?: boolean } | undefined)?.on ?? false]).toEqual([at, isOn])
       // The running border: the terminal's comets on its edges, the desktop's edges told they run.
       if (surface === 'terminal') expect([at, (await ui.find({ key: 'gates-top' })) !== undefined]).toEqual([at, isOn])
       // The run named where the stamp's note stands, the others counted.
@@ -955,7 +1007,7 @@ test("a pane is its project's: its rows alone, the other projects in a block wit
       session('famkid', 'family', { name: 'Kid', parent: 'famdisp', status: 'waiting', waitingFor: 'permission prompt' }),
       session('famterm', 'family', { name: 'Terminal one', entrypoint: 'cli', link: null }),
     ],
-    projects: [{ name: 'family', dir: '/Users/someone/code/wow-addons', isFamily: true }, { name: 'puzzles', dir: '/Users/someone/code/warcraft-puzzles', isFamily: false }],
+    projects: [{ name: 'family', dir: '/Users/someone/code/wow-addons', isFamily: true }, { name: 'puzzles', dir: '/Users/someone/code/warcraft-puzzles', isFamily: false }, { name: 'quietude', dir: '/Users/someone/code/quietude', isFamily: false }],
   } as unknown as Snapshot
   const opened: string[][] = []
   mock.env(on, { HOME: '/Users/someone', HARNESS_CALM: 'off' })
@@ -985,22 +1037,124 @@ test("a pane is its project's: its rows alone, the other projects in a block wit
     await ui.press({ key: 'refresh' })
     const has = async (text: string | RegExp, isThere = true) => expect([surface, text, (await ui.find({ text })) !== undefined]).toEqual([surface, text, isThere])
     await has('HARNESS · PUZZLES')
-    await has(/^SESSIONS · 2 live in puzzles/)
+    await has(/^SESSIONS · 2 live$/)
     // This project's own: its card, its dispatcher (this session's opener), nothing of the family's.
     await has('Puzzle card')
     await has('Family card', false)
     await has('Puzzle dispatch · claude', false)
     // The other project, in its block: sessions, who waits, its dispatcher and a Go to it.
-    await has('OTHER PROJECTS · 1')
+    await has('OTHER PROJECTS')
+    // (a project with nothing live and nothing waiting isn't listed: no `0 live · no live dispatcher` row)
+    await has('quietude', false)
+    await has('no live dispatcher', false)
     await has(/3 live/)
     await has(/1 waiting on you/)
     await has('Batch release planning')
     opened.length = 0
     await ui.press({ key: 'other-family-go' })
     expect([surface, opened]).toEqual([surface, [['/usr/bin/open', 'claude://claude.ai/epitaxy/local_famdisp']]])
+    // This project's dispatcher is its own row, said so, with its Open (no row of its own above the list).
+    await has(' (dispatcher)')
+    await has(/^dispatcher$/, false)
     opened.length = 0
-    await ui.press({ key: 'own-go' })
+    await ui.press({ key: 'open-dispatch' })
     expect([surface, opened]).toEqual([surface, [['/usr/bin/open', 'claude://claude.ai/epitaxy/local_dispatch']]])
+    await ui.unmount()
+  }
+})
+
+test("a light project's pane: its repository in the gates' place, no board, lock, review or card, and its cost", async ($, on) => {
+  const root = '/Users/someone/code/punaise'
+  const repo = { name: 'punaise', project: 'punaise', head: '7d6eb4e', check: { tree: 't', at: SNAPSHOT.at - 600_000, isFresh: true, isWorkFresh: true }, failed: null, review: null, ahead: 4, dirty: 3 }
+  const session = (id: string, extra: object = {}) => ({ project: 'punaise', id, pid: 1, name: `Session ${id}`, status: 'idle', waitingFor: null, since: SNAPSHOT.at - 60_000, entrypoint: 'claude-desktop', link: `claude://claude.ai/epitaxy/local_${id}`, model: 'claude-opus-5-5', helpers: [], skills: [], ...extra })
+  let snap = {
+    ...SNAPSHOT,
+    repos: [repo],
+    board: [],
+    events: [],
+    sessions: [session('s1')],
+    light: ['punaise'],
+    cost: [{ project: 'punaise', usd: 45.22, today: 12.5, since: new Date(2026, 11, 20, 15).getTime(), replies: 600 }],
+    projects: [{ name: 'punaise', dir: root, isFamily: false }],
+  } as unknown as Snapshot
+  let statusText = ''
+  mock.env(on, { HOME: '/Users/someone', HARNESS_CALM: 'off' })
+  mock.clock(on, { now: SNAPSHOT.at })
+  on('process.run', () => ({ value: { exitCode: 0, stdout: JSON.stringify(snap), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('ui.status', ($, e) => {
+    statusText = e.text ?? ''
+    return { value: undefined }
+  })
+  on('session.root', () => ({ value: root }))
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  for (const surface of ['terminal', 'desktop'] as const) {
+    for (const bodyColumns of [110, 48]) {
+      snap = { ...snap, repos: [repo] }
+      const ui = await $.ui.mount({ plugin: 'harness-view', surface, ...PANE, props: { ...PANE.props, bodyColumns } })
+      await ui.press({ key: 'refresh' })
+      const at = `${surface} ${bodyColumns}`
+      const has = async (text: string | RegExp, isThere = true) => expect([at, text, (await ui.find({ text })) !== undefined]).toEqual([at, text, isThere])
+      // The repository where the gates were: HEAD, its stamp, what a push sends, what a commit would still take.
+      await has('PUNAISE')
+      await has(' · HEAD 7d6eb4e')
+      await has(/^✓ \d+m$/)
+      await has('4 to push')
+      await has('3 files uncommitted')
+      // None of what a light project doesn't have, and no empty box standing for it.
+      for (const gone of [/^GATES/, /^BOARD/, /^REPOSITORIES/, /^LOCKS/, 'no card', 'no review', 'nothing held', /^TODAY/, /current$/]) await has(gone, false)
+      await has(/^SESSIONS · 1 live$/)
+      // The project's cost, one line under the title: an estimate at list price, since its first reply, and today's part.
+      await has('$45.22')
+      await has(' est. at list price, since 20 Dec')
+      await has(' · today $12.50')
+      await ui.unmount()
+    }
+  }
+  // Clean and pushed: said plainly; no remote: said so.
+  snap = { ...snap, repos: [{ ...repo, ahead: 0, dirty: 0 }] }
+  let ui = await $.ui.mount({ plugin: 'harness-view', surface: 'terminal', ...PANE, props: { ...PANE.props, bodyColumns: 110 } })
+  await ui.press({ key: 'refresh' })
+  expect([await ui.find({ text: 'nothing to push' }) !== undefined, await ui.find({ text: 'no uncommitted edits' }) !== undefined]).toEqual([true, true])
+  await ui.unmount()
+  snap = { ...snap, repos: [{ ...repo, ahead: null, check: null }] }
+  ui = await $.ui.mount({ plugin: 'harness-view', surface: 'terminal', ...PANE, props: { ...PANE.props, bodyColumns: 110 } })
+  await ui.press({ key: 'refresh' })
+  expect([await ui.find({ text: 'no remote' }) !== undefined, await ui.find({ text: 'no check' }) !== undefined]).toEqual([true, true])
+  await ui.unmount()
+  // The status line: a stamped push is ready, no review asked.
+  snap = { ...snap, repos: [repo] }
+  ui = await $.ui.mount({ plugin: 'harness-view', surface: 'terminal', ...PANE, props: { ...PANE.props, bodyColumns: 110 } })
+  await ui.press({ key: 'refresh' })
+  expect(statusText).toContain('ready to push 1/1')
+  await ui.unmount()
+})
+
+test('a full pane: its cost line, the board folded past four waiting cards, done ones a count', async ($, on) => {
+  const card = (id: string, status: string, updated: string) => ({ id, repo: 'yonder', title: `Card ${id}`, status, session: id, updated, summary: '' })
+  const waits = Array.from({ length: 6 }, (_, i) => card(`w${i}`, 'waiting-test', new Date(SNAPSHOT.at - (i + 30) * 86_400_000).toISOString()))
+  const snap = {
+    ...SNAPSHOT,
+    board: [...waits, card('d1', 'done', new Date(SNAPSHOT.at).toISOString()), card('d2', 'done', new Date(SNAPSHOT.at).toISOString())],
+    cost: [{ project: 'wow-addons', usd: 4178.07, today: 16.95, since: new Date(2026, 9, 12).getTime(), replies: 45_000 }],
+  } as unknown as Snapshot
+  mock.env(on, { HOME: '/Users/someone', HARNESS_CALM: 'off' })
+  mock.clock(on, { now: SNAPSHOT.at })
+  on('process.run', () => ({ value: { exitCode: 0, stdout: JSON.stringify(snap), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('ui.status', () => ({ value: undefined }))
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ plugin: 'harness-view', surface, ...PANE, props: { ...PANE.props, bodyColumns: 110 } })
+    await ui.press({ key: 'refresh' })
+    const has = async (text: string | RegExp, isThere = true) => expect([surface, text, (await ui.find({ text })) !== undefined]).toEqual([surface, text, isThere])
+    await has('$4,178')
+    await has(' est. at list price, since 12 Oct')
+    await has(' · today $16.95')
+    // Four waiting cards, the two oldest in one line; the done ones a count, no rows.
+    for (const id of ['w0', 'w1', 'w2', 'w3']) await has(`Card ${id}`)
+    await has('Card w4', false)
+    await has('+ 2 more waiting on you, 34d to 35d old')
+    await has(' · 2 done today')
+    await has('Card d1', false)
     await ui.unmount()
   }
 })

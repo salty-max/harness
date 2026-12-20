@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import type { LiveSession, Snapshot } from '../types'
-import { dispatcherOf, ownProject, scopeSnapshot, summariseOthers } from '../hooks/scope'
+import { costOf, dispatcherOf, isLightPane, ownProject, scopeSnapshot, summariseOthers } from '../hooks/scope'
 import { type EventState, projectAt, readTranscripts, scanLine } from './snapshot'
 
 const day = (model: string, calls: number) => ({ model, calls, input: 1, cacheRead: 2, cacheWrite: 3, output: 4 })
@@ -49,6 +49,17 @@ describe('the pane is its project', () => {
     const fam = scopeSnapshot(SNAP, 'fam')
     expect(fam.usage.models.map(m => m.calls)).toEqual([7])
     expect(fam.helperDay).toEqual({})
+  })
+
+  test("a light project's pane is light; the family's isn't, nor a pane mixing both; the cost is the pane's project's", () => {
+    const both = { ...SNAP, light: ['puz'], cost: [{ project: 'fam', usd: 4000, today: 10, since: 100, replies: 9 }, { project: 'puz', usd: 40, today: 5, since: 50, replies: 3 }] } as Snapshot
+    const puz = scopeSnapshot(both, 'puz')
+    expect([isLightPane(puz), puz.light, puz.cost?.map(c => c.project)]).toEqual([true, ['puz'], ['puz']])
+    const fam = scopeSnapshot(both, 'fam')
+    expect([isLightPane(fam), fam.light, costOf(fam)]).toEqual([false, undefined, { usd: 4000, today: 10, since: 100 }])
+    // unscoped, the two projects drawn together: not light, the costs summed from the oldest start
+    expect([isLightPane(both), costOf(both)]).toEqual([false, { usd: 4040, today: 15, since: 50 }])
+    expect([isLightPane(SNAP), costOf(SNAP), costOf(null)]).toEqual([false, null, null])
   })
 
   test('with no project, or one the snapshot lacks, nothing is filtered', () => {

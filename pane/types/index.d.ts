@@ -28,6 +28,8 @@ export type RepoRow = {
   review: ReviewMark | null
   /** The commits a push would send (`@{u}..HEAD`, else those no remote has); null with no remote; absent in an older snapshot. */
   ahead?: number | null
+  /** The files a commit would still take (`git status`), read for a light project's box alone; null when git can't say. */
+  dirty?: number | null
   /** Its linked worktrees (a project whose children each work in one), each with its own uncommitted files and commits no remote has by patch (-1: no remote); absent when it has none, or without the project's trees.ts. */
   trees?: TreeRow[]
 }
@@ -178,9 +180,28 @@ export type Snapshot = {
   locks?: RepoLock[]
   /** Sessions that wrote in a repository their cards don't hold, lately; absent like `locks`. */
   slips?: Slip[]
+  /** The projects whose `[project] profile` is light (one session writing at a time: no board, no lock, no review gate); absent when none is. */
+  light?: string[]
+  /** Each project's estimated cost, as cost.ts last summed it; absent before its first run. */
+  cost?: ProjectCost[]
   /** The projects read, the family first; absent with one (or in an older snapshot). */
   projects?: { name: string; dir?: string; isFamily: boolean }[]
 }
+
+/** A project's estimated cost in dollars at list price: every reply of its transcripts once (its message and request ids), since the oldest one read. */
+export type ProjectCost = {
+  project: string
+  usd: number
+  /** The local day's part of it. */
+  today: number
+  /** The oldest reply counted (ms); null with none. */
+  since: number | null
+  /** The replies counted. */
+  replies: number
+}
+
+/** cost.ts's output, `~/.cache/harness-view/cost.json`. */
+export type CostFile = { at: number; day: string; projects: ProjectCost[] }
 
 /** The session the panel is drawn in. */
 export type SessionFacts = {

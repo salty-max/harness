@@ -540,6 +540,51 @@ an existing file keeps its own (`--section-only` renders it). The light profile
 still vendors every tool (board, packet, review, session's prompt): one copy
 set for both profiles, so switching is one line and `--section-only`.
 
+**The pane by profile, and each project's cost (20 December 2026).** The pane
+(`pane/`) read no profile, so a light project showed the full project's
+furniture empty: a review meter at 0/1, `no card` on every session, `nothing
+held`, `no cards`. It now reads `[project] profile` (and the lock and the queue)
+through the project's own `config.ts`, `readToml` then `parseConfig` with the root
+given, so there is no second parser in the pane and a light profile's implied
+`lock = false` is honoured (before, the pane's own reading held a light project
+locked). An older copy without profiles reads as full. A light project's pane
+has, in the gates' place, a box a repository (HEAD, its check stamp, what a push
+sends, how many files a commit would still take: one `git status` more, read for
+a light project alone), and no board, locks, review column or card column. The
+same pass cut what didn't earn its room in every pane: the Today box (its figure
+is the cost line's), `limits: …` before the limits are read, the brackets and
+placeholders, the gates' sub-title, the way back to the lead at rest, the own
+dispatcher's row above the sessions, other projects with nothing going on, the
+Locks box unless it says what the repositories' dots don't (a queue, a gone
+session, a write off the lock), the board's done rows and its waiting cards past
+four (one line says how many and how old), and each review's sentence (one
+word: reviewed, N findings, older review, partial, no packet).
+
+The cost line under the title is the project's total in dollars at list price,
+an estimate, since its oldest reply read, and today's part. `pane/bin/cost.ts`
+makes it, apart from the snapshot (a cold read of every transcript takes ten
+seconds or so; the snapshot runs every two): the snapshot attaches the last
+`cost.json` and starts cost.ts, detached, once it is a minute old; cost.ts keeps
+its own lock. It reads every transcript folder named after the project's folder,
+kept when the transcripts' `cwd` is under it and under no deeper project, the
+helpers' `subagents/` included, with the project's own `usage.ts` (`turns` for
+the replies, `units` for the prices). Each reply counts once across the whole
+project, by its message id and request id: a forked child's transcript carries a
+copy of its opener's replies, and `usage.ts`'s per-session cache, which keeps
+totals, can't tell those apart (measured that day: $21 of the family's $4,196,
+counted twice). So cost.ts keeps its own cache, `~/.cache/harness-view/spend/
+<the project's folder, encoded>/`, one file a transcript with each reply's key (hashed), dollars and
+time and how far the file was read: a cold read is the only full pass, then
+only the lines a transcript gained are read. It is the pane's, not the
+project's `.cache/usage/`: it writes nothing into a project. A transcript
+Claude Code has since deleted keeps its replies there, so a total never drops;
+one still on the disk counts only while it is the project's, so a project added
+under another takes its transcripts away (their entries leave its cache, or they
+would count again once deleted) instead of both counting them. Across projects
+nothing is shared: measured that day, no reply key sits in two projects' caches. The
+cache is keyed by the project's folder, not its name: two projects of one name
+never share it.
+
 **A repository from a pitch (20 December 2026).** `new.ts <folder> --stack
 <stack>` makes the folder and its git repository (`main`, no remote), copies the
 stack's skeleton from `templates/stacks/<stack>/`, runs its setup, then

@@ -122,8 +122,8 @@ test('the lines pulse while the turn runs and stand still once it ends (the term
   expect(await lights('to-gates-1')).toBe(true)
   // The gates' line on to the helpers is theirs: dark with none running.
   expect(await lights('to-fan')).toBe(false)
-  // The gates themselves stand still: nothing runs through q.
-  expect(JSON.stringify(await ui.drawn({ in: 'gates-state-spin' }))).toContain('"-"')
+  // The gates themselves stand still: nothing runs through q, so their title has no spinner at all.
+  expect(await ui.drawn({ in: 'gates-state-spin' }).catch(() => null)).toBeNull()
   // The helpers' part waits for a helper.
   expect(await lights('fan-out')).toBe(false)
   await $.turn.complete({ answer: 'ok', durationMs: 5, isAborted: false, turnId: 't1', reason: 'answer' })
@@ -135,12 +135,13 @@ test('the lines pulse while the turn runs and stand still once it ends (the term
   expect(await lights('to-gates-1')).toBe(false)
   gates = []
   await ui.press({ key: 'refresh' })
-  expect(JSON.stringify(await ui.drawn({ in: 'gates-state-spin' }))).toContain('"-"')
+  expect(await ui.drawn({ in: 'gates-state-spin' }).catch(() => null)).toBeNull()
   await ui.unmount()
 })
 
 test('on the desktop the lines and bars are vector, the pulse a SMIL animation while the turn runs', async ($, on) => {
-  world(on)
+  // (a commit to push, so the gates draw their meters)
+  world(on, { snapshot: () => ({ ...snap(), repos: snap().repos.map(r => ({ ...r, ahead: 1 })) }) })
   await $.session.start({ cwd: FAMILY, surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount({ plugin: 'harness-view', surface: 'desktop', ...PANE })
   await ui.press({ key: 'refresh' })
@@ -157,8 +158,8 @@ test('on the desktop the lines and bars are vector, the pulse a SMIL animation w
   }
   expect(await svgOf('to-gates-1')).toContain('<line')
   expect(await svgOf('to-gates-1')).not.toContain('repeatCount')
-  // The day's bar slides up as the pane opens.
-  expect(await svgOf('model-claude-opus-5-5-bar')).toContain('attributeName="width"')
+  // A gate's bar slides up as the pane opens.
+  expect(await svgOf('checks-bar')).toContain('attributeName="width"')
   await $.turn.start({ text: 'hi', turnId: 't1' })
   expect(await svgOf('to-gates-1')).toContain('repeatCount="indefinite"')
   expect(await svgOf('fan-out')).not.toContain('repeatCount')
@@ -190,8 +191,10 @@ test('with nothing running every line and arrowhead is neutral and still, and at
   await $.session.start({ cwd: FAMILY, surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount({ plugin: 'harness-view', surface: 'desktop', ...PANE })
   await ui.press({ key: 'refresh' })
-  const keys = ['to-gates-1', 'to-gates-2', 'to-fan', 'fan-out', 'arrows', 'merge', 'to-back']
+  const keys = ['to-gates-1', 'to-gates-2', 'to-fan', 'fan-out', 'arrows']
   const models = [PALETTE.opus, PALETTE.sonnet, PALETTE.haiku, PALETTE.gate]
+  // The way back to the lead is drawn only while a handback comes in.
+  for (const key of ['merge', 'to-back']) expect(svgIn(await ui.drawn(), key), key).toBe('')
   for (const key of keys) {
     const source = svgIn(await ui.drawn(), key)
     expect(source, key).toContain('<')
@@ -279,28 +282,32 @@ test('in the terminal too: the cells lit out are the running box\'s way alone, t
   expect(boxes).toHaveLength(3)
   expect([arrows.on, arrows.path.flat()]).toEqual([true, [boxes[0]]])
   expect(fan.on && fan.path.flat().every(x => x >= boxes[0]! && x <= stem)).toBe(true)
-  expect([(await flowOf('merge')).on, (await flowOf('to-back')).on]).toEqual([false, false])
+  // (the way back isn't drawn at all until a handback comes in)
+  expect([await flowOf('merge'), await flowOf('to-back')]).toEqual([undefined, undefined])
   // Done: back from its box, nothing out; six seconds on, nothing at all.
   agents = [{ ...agents[0]!, status: 'completed' }]
   await clock.advance(1100)
   const merge = await flowOf('merge')
   expect([merge.on, merge.path.flat().every(x => x >= boxes[0]! && x <= stem), (await flowOf('to-back')).on, (await flowOf('fan-out')).on]).toEqual([true, true, true, false])
   await clock.advance(6_500)
-  expect([(await flowOf('merge')).on, (await flowOf('to-back')).on]).toEqual([false, false])
+  expect([await flowOf('merge'), await flowOf('to-back')]).toEqual([undefined, undefined])
   await ui.unmount()
 })
 
 test('figures and bars roll up to their value as they first show', async ($, on) => {
-  world(on)
+  const { clock } = world(on)
+  on('session.usage', () => ({ value: { context: { tokens: 403_000, window: 1_000_000, percent: 40 }, rateLimits: [] } }))
+  on('session.model', () => ({ value: 'claude-opus-5-5' }))
+  on('settings.read', () => ({ value: {} }))
   await $.session.start({ cwd: FAMILY, surface: 'desktop', isInteractive: true })
+  await clock.advance(1100)
   const ui = await $.ui.mount({ plugin: 'harness-view', surface: 'desktop', ...PANE })
   await ui.press({ key: 'refresh' })
   const shown = async (key: string) => (await ui.find({ in: key, type: 'Text' }))?.text
-  const day = 2_500_000
-  expect(await shown('day-total')).not.toBe(tokens(day))
+  const context = 403_000
+  expect(await shown('context-tokens')).not.toBe(tokens(context))
   await ui.advance(FRAME_MS * 8)
-  expect(await shown('day-total')).toBe(tokens(day))
-  expect(await shown('model-claude-opus-5-5-tokens')).toBe(tokens(day))
+  expect(await shown('context-tokens')).toBe(tokens(context))
   await ui.unmount()
 })
 
@@ -591,7 +598,8 @@ describe('calm', () => {
   })
 
   test('the desktop pane at work is lively: spinners and the beat step, the line pulses run, a figure rolls, a running box is still', async ($, on) => {
-    world(on, { calm: 'on' })
+    // (a commit to push: its count is a rolling figure)
+    world(on, { calm: 'on', snapshot: () => ({ ...snap(), repos: snap().repos.map(r => ({ ...r, ahead: 1 })) }) })
     await $.session.start({ cwd: FAMILY, surface: 'desktop', isInteractive: true })
     const ui = await $.ui.mount({ plugin: 'harness-view', surface: 'desktop', ...PANE })
     await ui.press({ key: 'refresh' })

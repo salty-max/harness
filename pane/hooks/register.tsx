@@ -2,8 +2,8 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren, RenderInput } from 'claude-code'
 
 import type { AgentRow, AgentSteps, BoardCard, CheckStamp, HarnessEvent, LiveSession, LockCard, ModelDay, RepoLock, RepoRow, SessionFacts, Snapshot } from '../types'
-import { ago, bar, FRESH_MS, type Moment, momentOf, stance, tokens } from './format'
-import { dispatcherOf, ownProject, scopeSnapshot, summariseOthers } from './scope'
+import { ago, bar, dollars, FRESH_MS, type Moment, momentOf, shortDate, stance, tokens } from './format'
+import { costOf, dispatcherOf, isLightPane, ownProject, scopeSnapshot, summariseOthers } from './scope'
 import type { MotionProps } from './motion'
 import { drawPush, type Held, mentionsPush, paneRows, PUSH_PANE, type Report, summary } from './push'
 import { BAR_PX, barSvg, EDGE_PX, edgeSvg, LINE_PX, lineSvg, SIDE_PX } from './vector'
@@ -254,6 +254,36 @@ export function checkMark(check: CheckStamp | null, now: number, failed: RepoRow
   return { text: `· ${age} old`, color: 'inactive' }
 }
 
+/**
+ * A repository's review as one word (the verdict's sentence is the log's and the packet's to say): reviewed, the
+ * findings counted, or why the newest doesn't count (an older commit's, one that didn't read all a push sends).
+ */
+export function reviewWord(r: Pick<RepoRow, 'review' | 'ahead'>): { text: string; color: string } {
+  const review = r.review
+  if (!review) return { text: 'no review', color: 'inactive' }
+  if (!review.verdict) return { text: 'packet only', color: 'inactive' }
+  if (!review.isCurrent) return { text: 'older review', color: 'inactive' }
+  if ((r.ahead ?? 0) > 0 && !review.covers) return { text: review.base ? 'partial' : 'no packet', color: PALETTE.wait }
+  if (verdictTone(review.verdict) !== 'wait') return { text: 'reviewed', color: PALETTE.ok }
+  const n = /(\d+)\s+findings?/i.exec(review.verdict)?.[1]
+  return { text: n ? `${n} finding${n === '1' ? '' : 's'}` : 'findings', color: PALETTE.wait }
+}
+
+/** How many waiting cards the board lists before it folds the rest into one line. */
+export const WAITING_SHOWN = 4
+
+/**
+ * The board's rows: running cards first, then the blocked, then the waiting ones (the newest WAITING_SHOWN, the rest
+ * folded: how many and how old); done cards are a count. In board.ts's order otherwise.
+ */
+export function boardRows(board: BoardCard[]): { shown: BoardCard[]; folded: BoardCard[]; done: number } {
+  const running = board.filter(c => c.status === 'running')
+  const blocked = board.filter(c => c.status === 'blocked')
+  const waiting = board.filter(WAITING).sort((a, b) => b.updated.localeCompare(a.updated))
+  const other = board.filter(c => c.status !== 'running' && c.status !== 'blocked' && c.status !== 'done' && !WAITING(c))
+  return { shown: [...running, ...blocked, ...waiting.slice(0, WAITING_SHOWN), ...other], folded: waiting.slice(WAITING_SHOWN), done: board.filter(c => c.status === 'done').length }
+}
+
 /** The skills a session used, as one line: `child (typed), wow-releasing ×2` (a skill the user typed says so, the session's own loads don't). */
 export function skillsText(skills: LiveSession['skills']): string {
   return skills.map(u => `${u.name}${u.by === 'user' ? ' (typed)' : ''}${u.count > 1 ? ` ×${u.count}` : ''}`).join(', ')
@@ -380,10 +410,11 @@ const WAITING = (c: BoardCard) => c.status.startsWith('waiting') || c.status ===
  * (a verdict on HEAD whose reviewer read all the push sends) and both. One
  * with nothing to push asks nothing of them.
  */
-export function toPush(repos: RepoRow[]): { repos: RepoRow[]; fresh: number; reviewed: number; ready: number } {
+export function toPush(repos: RepoRow[], isLight = false): { repos: RepoRow[]; fresh: number; reviewed: number; ready: number } {
   const waiting = repos.filter(r => (r.ahead ?? 0) > 0)
   const isFresh = (r: RepoRow) => r.check?.isFresh === true
-  const isReviewed = (r: RepoRow) => !!r.review?.verdict && r.review.isCurrent && r.review.covers === true
+  // (a light project has no review gate: a stamped push is ready)
+  const isReviewed = (r: RepoRow) => isLight || (!!r.review?.verdict && r.review.isCurrent && r.review.covers === true)
   return {
     repos: waiting,
     fresh: waiting.filter(isFresh).length,
@@ -412,7 +443,7 @@ export function statusLine(snap: Snapshot | null, running: number, self: string 
   }
   if (running > 0) parts.push(`${running} agent${running > 1 ? 's' : ''}`)
   if (snap) {
-    const push = toPush(snap.repos)
+    const push = toPush(snap.repos, isLightPane(snap))
     if (push.repos.length > 0) parts.push(`ready to push ${push.ready}/${push.repos.length}`)
     // One figure a family (haiku 4.5 and 5.5 together): the pane has the versions.
     const families = new Map<string, number>()
@@ -1334,16 +1365,16 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
     const isSessionId = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
     // A running card whose session is no longer live still holds its repositories (board.ts): said so, for the user to move.
     const isGone = (c: BoardCard) => c.status === 'running' && isSessionId(c.session) && !!snap?.sessions && !live.some(x => x.id === c.session)
-    const models = snap?.usage.models ?? []
+    // A light project (one session writing at a time): no board, no lock, no review gate, so none of their boxes or columns.
+    const isLight = isLightPane(snap)
+    const cost = costOf(snap)
     const builder = facts ? (facts.lastModel ?? facts.model) : null
     const builderName = builder ? modelName(builder) : 'main'
     const builderColor = modelColor(builder)
     const fresh = repos.filter(r => r.check?.isFresh).length
-    const push = toPush(repos)
+    const push = toPush(repos, isLight)
     const pushing = push.repos.length
     const waiting = board.filter(WAITING).length
-    const dayTotal = models.reduce((sum, d) => sum + total(d), 0)
-    const cacheRead = models.reduce((sum, d) => sum + d.cacheRead, 0)
     const lastHandback = events.find(ev => ev.source === 'helper' && ev.tokens !== undefined)
 
     // --- header --------------------------------------------------------------
@@ -1402,9 +1433,19 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
             <Button key="refresh" label="Refresh" onPress={() => void refreshSnapshot($, true)} />
           </Box>
         </Box>
-        <Box width={W} flexDirection={isStacked ? 'column' : 'row'}>
-          {limits.length > 0 ? limits.map(limitMeter) : line(facts ? 'limits: none read yet' : 'limits: …', { dim: true })}
-        </Box>
+        {limits.length > 0 ? (
+          <Box width={W} flexDirection={isStacked ? 'column' : 'row'}>
+            {limits.map(limitMeter)}
+          </Box>
+        ) : null}
+        {cost
+          ? runs('cost', [
+              ['cost ', { dim: true, fixed: true }],
+              [dollars(cost.usd), { bold: true, fixed: true }],
+              [` est. at list price${cost.since !== null ? `, since ${shortDate(cost.since, now)}` : ''}`, { dim: true }],
+              [` · today ${dollars(cost.today)}`, { fixed: true }],
+            ])
+          : null}
         {rule}
       </Box>
     )
@@ -1424,10 +1465,10 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
       const effortLevel = effort ? Math.max(1, ['low', 'medium', 'high', 'xhigh', 'max'].indexOf(effort) + 1) : 0
       const state =
         running.length > 0
-          ? spinning('session-state', `[ ${running.map(a => a.type).join(', ')} running `, true, PALETTE.wait, { color: PALETTE.wait })
+          ? spinning('session-state', `${running.map(a => a.type).join(', ')} running `, true, PALETTE.wait, { color: PALETTE.wait }, '')
           : work.isRunning
-            ? spinning('session-state', '[ working ', true, builderColor, { color: builderColor })
-            : line('[ idle ]', { dim: true })
+            ? spinning('session-state', 'working ', true, builderColor, { color: builderColor }, '')
+            : line('idle', { dim: true })
       return frame(
         'session',
         w,
@@ -1454,7 +1495,7 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
             {flush(
               figureW,
               <Box key="context-figure">
-                {facts ? motion('context-tokens', { kind: 'count', value: facts.contextTokens ?? 0, bold: true }) : <Text bold>…</Text>}
+                {facts ? motion('context-tokens', { kind: 'count', value: facts.contextTokens ?? 0, bold: true }) : <Text bold> </Text>}
                 <Text bold>{facts ? ` / ${tokens(facts.window)}` : ''}</Text>
               </Box>,
             )}
@@ -1489,7 +1530,7 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
         PALETTE.gate,
         <>
           <Box justifyContent="space-between">
-            {spinning('gates-state', inner >= 48 ? 'GATES · q · hooks · review [ ' : 'GATES [ ', isGating, PALETTE.gate, { bold: true, color: PALETTE.gate })}
+            {isGating ? spinning('gates-state', 'GATES ', true, PALETTE.gate, { bold: true, color: PALETTE.gate }, '') : line('GATES', { bold: true, color: PALETTE.gate })}
             {pushing > 0 ? (
               <Box key="to-push">
                 <Text dimColor>to push </Text>
@@ -1522,6 +1563,49 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
         { running: isGating ? { lines: queued[0] ? 7 : 6 } : undefined },
       )
     }
+
+    // --- a light project's repository: the gates' place ---------------------------
+    // One box a repository, where a full project has the gates and the repositories' box: HEAD and its check stamp,
+    // what a push would send and what is uncommitted. At work while a q.ts run goes on there.
+    const lightBox = (w: number, r: RepoRow) => {
+      const mark = r.check || r.failed ? checkMark(r.check, now, r.failed) : { text: 'no check', color: 'inactive' }
+      const runs_ = gates.filter(g => g.repo === r.name)
+      const waits = queued.filter(q => q.repo === r.name)
+      const ahead = r.ahead ?? 0
+      const dirty = r.dirty ?? null
+      return frame(
+        `light-${r.name}`,
+        w,
+        PALETTE.gate,
+        <>
+          <Box justifyContent="space-between">
+            {runs(`light-${r.name}-head`, [
+              [r.name.toUpperCase(), { bold: true, color: PALETTE.gate }],
+              [` · HEAD ${r.head}`, { fixed: true }],
+            ])}
+            <Box flexShrink={0} marginLeft={1}>
+              {runs_.length > 0 ? spinning(`light-${r.name}-state`, `q ${runs_[0].name} `, true, PALETTE.gate, { color: PALETTE.gate }, '') : line(mark.text, { color: mark.color })}
+            </Box>
+          </Box>
+          {runs(`light-${r.name}-state-line`, [
+            r.ahead === null ? ['no remote', { dim: true }] : ahead > 0 ? [`${ahead} to push`, { color: PALETTE.wait }] : ['nothing to push', { dim: true }],
+            dirty === null ? null : [' · ', { dim: true }],
+            dirty === null ? null : dirty > 0 ? [`${dirty} file${dirty === 1 ? '' : 's'} uncommitted`, { color: PALETTE.wait }] : ['no uncommitted edits', { dim: true }],
+          ])}
+          {waits[0] ? runs(`light-${r.name}-queued`, [['waiting · ', { dim: true, fixed: true }], [`q ${waits[0].name}`, { color: PALETTE.gate }], waits.length > 1 ? [` +${waits.length - 1}`, { dim: true, fixed: true }] : null]) : null}
+        </>,
+        { running: runs_.length > 0 ? { lines: 4 } : undefined },
+      )
+    }
+    // Where the diagram's line from the session lands: the gates, or a light project's repositories.
+    const gateway = (w: number) =>
+      isLight && repos.length > 0 ? (
+        <Box key="gateway" flexDirection="column" width={w} gap={gapY}>
+          {repos.map(r => lightBox(w, r))}
+        </Box>
+      ) : (
+        gatesBox(w)
+      )
 
     // --- the helpers: running ones first, then the family's -------------------
     const helperBoxes = (w: number, k: number) => {
@@ -1566,11 +1650,11 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
                   <Box flexDirection="column" alignItems="center" width="100%">
                     {/* A running Opus helper says the moment it was called at (the reviewer's the push, the architect's by its brief). */}
                     {moment ? runs(`helper-${p.name}-name`, [[p.name, { bold: true, fixed: true }], [` · ${MOMENT_TITLES[moment]}`, { color: PALETTE.opus }]]) : line(p.name, { bold: true })}
-                    {p.agent ? spinning(`helper-${p.name}-state`, `${model} [ running `, true, color, { color }) : line(`${model} [ IDLE ]`, { color })}
+                    {p.agent ? spinning(`helper-${p.name}-state`, `${model} · running `, true, color, { color }, '') : line(`${model} · idle`, { color })}
                     {line(
                       p.agent?.steps
-                        ? `● ctx ${tokens(p.agent.steps.context)} · ${p.agent.steps.steps} calls`
-                        : `● ${today?.runs ?? 0} ${today?.runs === 1 ? 'run' : 'runs'} · ${tokens(today?.tokens ?? 0)} tok`,
+                        ? `ctx ${tokens(p.agent.steps.context)} · ${p.agent.steps.steps} calls`
+                        : `${today?.runs ?? 0} ${today?.runs === 1 ? 'run' : 'runs'} · ${tokens(today?.tokens ?? 0)} tok`,
                       { color },
                     )}
                   </Box>,
@@ -1683,7 +1767,7 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
           <Box key="flow" flexDirection="column" width={w}>
             {pulse('to-gates-1')}
             {pulse('to-gates-2')}
-            {gatesBox(w)}
+            {gateway(w)}
           </Box>
         )
       }
@@ -1691,16 +1775,19 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
         <Box key="flow" flexDirection="column" width={w}>
           {pulse('to-gates-1')}
           {pulse('to-gates-2')}
-          {gatesBox(w)}
+          {gateway(w)}
           {pulse('to-fan')}
           {pulse('fan-out')}
           {pulse('arrows')}
           {fan.boxes}
-          {pulse('merge')}
-          {pulse('to-back')}
-          <Box width={w} justifyContent="center">
-            {backBox(w)}
-          </Box>
+          {/* back to the lead only while a handback comes in: at rest it was an empty box */}
+          {back ? pulse('merge') : null}
+          {back ? pulse('to-back') : null}
+          {back ? (
+            <Box width={w} justifyContent="center">
+              {backBox(w)}
+            </Box>
+          ) : null}
         </Box>
       )
     }
@@ -1713,53 +1800,15 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
       </Box>
     )
 
-    // --- the ledger: today, the board, the repositories ----------------------------------
-    const todayBox = (w: number) => {
-      const inner = w - 4
-      const [modelW = 11, figureW = 6] = fit([11, 6], inner, 6)
-      const barW = Math.max(4, inner - modelW - figureW - 1)
-      const top = models[0] ? total(models[0]) : 0
-      return frame(
-        'today',
-        w,
-        'inactive',
-        <>
-          <Box justifyContent="space-between">
-            {line('TODAY', { bold: true })}
-            {dayTotal > 0 ? (
-              <Box key="day-total">
-                {motion('day-total', { kind: 'count', value: dayTotal, dim: true })}
-                {line(` · ${Math.round((cacheRead / dayTotal) * 100)}% cache`, { dim: true })}
-              </Box>
-            ) : (
-              line('no calls yet', { dim: true })
-            )}
-          </Box>
-          <Box flexDirection="column">
-            {models.map(d => {
-              const color = modelColor(d.model)
-              return (
-                <Box key={`model-${d.model}`}>
-                  {cell(modelW, line(modelName(d.model), { color }))}
-                  {barOf(`model-${d.model}-bar`, total(d), top, barW, color)}
-                  {cell(figureW + 1, motion(`model-${d.model}-tokens`, { kind: 'count', value: total(d), bold: true, color }), true)}
-                </Box>
-              )
-            })}
-          </Box>
-        </>,
-      )
-    }
-
+    // --- the ledger: the board, the repositories ----------------------------------
     const boardBox = (w: number) => {
+      // (a light project has no board; a full one with nothing on it says nothing)
+      if (isLight || board.length === 0) return null
       const inner = w - 4
-      const [statusW = 5, ageW = 4] = fit([Math.min(15, Math.max(5, ...board.map(c => c.status.length + 1))), 4], inner)
+      const { shown: shownCards, folded, done } = boardRows(board)
+      const [statusW = 5, ageW = 4] = fit([Math.min(15, Math.max(5, ...shownCards.map(c => c.status.length + 1))), 4], inner)
       const busy = board.filter(c => c.status === 'running').length
       const blocked = board.filter(c => c.status === 'blocked').length
-      // Done cards are history: the newest three, the rest said in a count.
-      const open = board.filter(c => c.status !== 'done')
-      const done = board.filter(c => c.status === 'done').sort((a, b) => b.updated.localeCompare(a.updated))
-      const shownCards = [...open, ...done.slice(0, 3)]
       // What a blocked card waits for: the repositories other sessions' running cards hold of its own (board.ts's
       // lock: only a running card holds; its holder may drop one, another come to hold one), before the title so
       // it is never cut; "free now" once nothing holds them.
@@ -1771,6 +1820,8 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
         if (held.length === 0) return [' · free now', { color: PALETTE.ok, fixed: true }]
         return [` · on ${held.join('+')}`, { color: PALETTE.fail, fixed: true }]
       }
+      const ages = folded.map(c => Date.parse(c.updated)).filter(n => !Number.isNaN(n))
+      const span = ages.length === 0 ? '' : `, ${ago(Math.max(...ages), now)}${ages.length > 1 && ago(Math.min(...ages), now) !== ago(Math.max(...ages), now) ? ` to ${ago(Math.min(...ages), now)}` : ''} old`
       return frame(
         'board',
         w,
@@ -1779,39 +1830,40 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
           <Box justifyContent="space-between">
             {line('BOARD', { bold: true })}
             {runs('board-counts', [
-              [waiting > 0 ? `${waiting} waiting on you` : `${open.length} open`, { color: waiting > 0 ? PALETTE.wait : undefined, dim: waiting === 0 }],
-              busy > 0 && inner >= 40 ? [` · ${busy} running`, { color: PALETTE.ask }] : null,
-              blocked > 0 ? [` · ${blocked} blocked`, { color: PALETTE.fail }] : null,
+              waiting > 0 ? [`${waiting} waiting on you`, { color: PALETTE.wait }] : null,
+              busy > 0 && inner >= 40 ? [`${waiting > 0 ? ' · ' : ''}${busy} running`, { color: PALETTE.ask }] : null,
+              blocked > 0 ? [`${waiting > 0 || busy > 0 ? ' · ' : ''}${blocked} blocked`, { color: PALETTE.fail }] : null,
+              done > 0 ? [`${waiting > 0 || busy > 0 || blocked > 0 ? ' · ' : ''}${done} done today`, { dim: true }] : null,
             ])}
           </Box>
           <Box flexDirection="column">
-          {board.length === 0
-            ? line('no cards (board/*.md)', { dim: true })
-            : shownCards.map(c => {
-                const at = Date.parse(c.updated)
-                return (
-                  <Box key={`card-${c.id}`}>
-                    {cell(statusW, line(c.status || '?', { color: cardColor(c.status) }))}
-                    {cell(
-                      Math.max(1, inner - statusW - ageW),
-                      runs(`card-${c.id}-title`, [
-                        [where(c), { bold: true, fixed: true }],
-                        c.status === 'blocked' ? blocker(c) : null,
-                        isGone(c) ? [' · session gone', { color: PALETTE.wait, fixed: true }] : null,
-                        [`${c.status === 'blocked' ? ' ·' : ''} ${c.title}`, {}],
-                      ]),
-                    )}
-                    {cell(ageW, line(Number.isNaN(at) ? '?' : ago(at, now), { dim: true }), true)}
-                  </Box>
-                )
-              })}
-          {done.length > 3 ? line(`+${done.length - 3} done today`, { dim: true }) : null}
+            {shownCards.map(c => {
+              const at = Date.parse(c.updated)
+              return (
+                <Box key={`card-${c.id}`}>
+                  {cell(statusW, line(c.status || '?', { color: cardColor(c.status) }))}
+                  {cell(
+                    Math.max(1, inner - statusW - ageW),
+                    runs(`card-${c.id}-title`, [
+                      [where(c), { bold: true, fixed: true }],
+                      c.status === 'blocked' ? blocker(c) : null,
+                      isGone(c) ? [' · session gone', { color: PALETTE.wait, fixed: true }] : null,
+                      [`${c.status === 'blocked' ? ' ·' : ''} ${c.title}`, {}],
+                    ]),
+                  )}
+                  {cell(ageW, line(Number.isNaN(at) ? '?' : ago(at, now), { dim: true }), true)}
+                </Box>
+              )
+            })}
+            {folded.length > 0 ? line(`+ ${folded.length} more waiting on you${span}`, { dim: true }) : null}
           </Box>
         </>,
       )
     }
 
     const reposBox = (w: number) => {
+      // (a light project's repositories are the diagram's boxes)
+      if (isLight) return null
       const columns = tier === 'wide' ? 2 : 1
       const inner = w - 4
       const colW = Math.floor((inner - (columns - 1) * 2) / columns)
@@ -1823,7 +1875,7 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
       const heldN = [...held.values()].filter(k => k === 'held').length
       const workingN = [...working.values()].filter(k => k === 'held').length
       const isBusyTree = (t: NonNullable<RepoRow['trees']>[number]) => t.dirty > 0 || t.ahead > 0
-      const [nameW = 10, markW = 13] = fit([Math.min(20, Math.max(10, ...repos.map(r => r.name.length + 3))), 13], colW, 8)
+      const [nameW = 10, markW = 13, reviewW = 12] = fit([Math.min(20, Math.max(10, ...repos.map(r => r.name.length + 3))), 13, 12], colW, 8)
       // A quiet repository (stamped with no edits since, nothing to push, not held, no failed check) is a count, not a row.
       const isQuiet = (r: RepoRow) => !r.failed && !!r.check?.isFresh && !!r.check.isWorkFresh && (r.ahead ?? 0) === 0 && !markOf(r.name) && !(r.trees ?? []).some(isBusyTree)
       const loud = repos.filter(r => !isQuiet(r))
@@ -1831,9 +1883,7 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
       const perColumn = Math.ceil(loud.length / columns)
       const row = (r: RepoRow) => {
         const mark = checkMark(r.check, now, r.failed)
-        const verdict = r.review?.verdict ?? null
-        // Said first, a verdict being long: one on an older commit, or HEAD's that didn't read all a push sends.
-        const state = !r.review ? null : !r.review.isCurrent ? 'older' : (r.ahead ?? 0) > 0 && verdict && !r.review.covers ? (r.review.base ? 'partial' : 'no packet') : null
+        const review = reviewWord(r)
         const kind = markOf(r.name)
         const trees = (r.trees ?? []).filter(isBusyTree)
         return (
@@ -1847,14 +1897,7 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
               ]),
             )}
             {cell(markW, line(mark.text, { color: mark.color }))}
-            <Box flexGrow={1} flexShrink={1} minWidth={0}>
-              {r.review
-                ? runs(`repo-${r.name}-review`, [
-                    state ? [`${state} `, { color: state === 'older' ? 'inactive' : PALETTE.wait, fixed: true }] : null,
-                    [`${verdict ?? 'packet'} ${r.review.sha.slice(0, 7)}`, { color: verdict ? verdictColor(verdict) : 'inactive' }],
-                  ])
-                : line('no review', { dim: true })}
-            </Box>
+            {cell(reviewW, line(review.text, { color: review.color }))}
             </Box>
             {/* a linked worktree with work in it: its branch, what no remote has, what is uncommitted */}
             {trees.map(t => (
@@ -1875,7 +1918,7 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
         PALETTE.gate,
         <>
           <Box justifyContent="space-between">
-            {line(inner >= 56 ? 'REPOSITORIES · checks and reviews' : 'REPOSITORIES', { bold: true, color: PALETTE.gate })}
+            {line('REPOSITORIES', { bold: true, color: PALETTE.gate })}
             {runs('repos-counts', [
               heldN > 0 ? [`● ${heldN} held · `, { color: PALETTE.ask }] : null,
               workingN > 0 ? [`● ${workingN} running · `, { color: PALETTE.ask }] : null,
@@ -1910,12 +1953,15 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
       const locks = snap?.locks
       const slips = snap?.slips ?? []
       const held = (locks ?? []).filter(l => l.holder)
-      const quiet = (locks ?? []).filter(l => !l.holder)
       const queued = held.reduce((n, l) => n + l.later.length, 0)
       const nameW = Math.min(18, Math.max(10, ...held.map(l => l.repo.length + 3), ...slips.map(x => x.repo.length + 3)))
       // Every project shown keeps a list, not a lock ([hooks] lock = false): nothing is held, and the box says why, not "nothing held".
       const shown = new Set([...(snap?.repos ?? []), ...(snap?.board ?? [])].map(r => r.project).filter((n): n is string => !!n))
       const isLockOff = unlocked.size > 0 && shown.size > 0 && [...shown].every(n => unlocked.has(n))
+      // Drawn only when it says what the repositories' dots don't: a session waiting behind another, a holder whose
+      // session is gone, a write off the lock. A light project, or a list instead of a lock, has none of it.
+      const isTelling = held.some(l => l.later.length > 0 || (l.holder as LockCard).gone) || slips.length > 0
+      if (isLight || isLockOff || !snap || !locks || !isTelling) return null
       const row = (l: RepoLock) => {
         const top = l.holder as LockCard
         return (
@@ -1938,7 +1984,7 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
         'inactive',
         <>
           <Box justifyContent="space-between">
-            {line(inner >= 40 ? 'LOCKS · who works where' : 'LOCKS', { bold: true })}
+            {line('LOCKS', { bold: true })}
             {runs('locks-counts', [
               slips.length > 0 ? [`⚠ ${slips.length} off the lock`, { color: PALETTE.fail }] : null,
               slips.length > 0 && held.length > 0 ? [' · ', { dim: true }] : null,
@@ -1947,7 +1993,6 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
             ])}
           </Box>
           <Box flexDirection="column">
-            {!snap ? line('reading…', { dim: true }) : isLockOff ? line('the lock is off ([hooks] lock = false): the board is a list', { dim: true }) : !locks ? line("no lock data (needs the project's board.ts)", { dim: true }) : held.length === 0 && slips.length === 0 ? line('nothing held', { dim: true }) : null}
             {held.map(row)}
             {slips.map(x => (
               <Box key={`slip-${x.session}-${x.repo}`}>
@@ -1957,13 +2002,11 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
                 </Box>
               </Box>
             ))}
-            {quiet.length > 0 ? line(`${new Set(quiet.map(l => l.repo)).size} more with stopped cards only: ${[...new Set(quiet.map(l => l.repo))].join(', ')}`, { dim: true }) : null}
           </Box>
         </>,
       )
     }
 
-    const todayW = Math.floor((W - GAP_X) * 0.42)
     // --- the sessions: every one running in the family folder ---------------------------
     // Claude Code's registry of live sessions (the snapshot's `sessions`): what each
     // does now, waiting on you first, with its card and an Open for a desktop one.
@@ -1974,7 +2017,9 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
       const busy = live.filter(x => x.status === 'busy').length
       const isWide = inner >= 72
       const isMid = inner >= 52
-      const [statusW = 10, whatW = 26, cardW = 15, ageW = 5, openW = 8] = fit([10, isMid ? 26 : 0, isWide ? 15 : 0, 5, 8], inner, 4)
+      // (a card column only where a session has a card: a light project has none, a full one may have none yet)
+      const hasCards = !isLight && live.some(x => board.some(c => c.session === x.id))
+      const [statusW = 10, whatW = 26, cardW = 15, ageW = 5, openW = 8] = fit([10, isMid ? 26 : 0, isWide && hasCards ? 15 : 0, 5, 8], inner, 4)
       // (a column apart from the next: a cut title's ellipsis would touch it)
       const titleW = Math.max(8, inner - statusW - whatW - cardW - ageW - openW - 1)
       // A session's card: its newest open one (board.ts writes the session's id on it), else its newest done one, dim.
@@ -2000,10 +2045,10 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
               {x.status === 'busy' ? motion(`session-${x.id}-spin`, { kind: 'spin', on: true, color }) : line(x.status === 'waiting' ? '●' : '·', { color })}
               {line(` ${x.status}`, { color, bold: x.status === 'waiting' })}
             </Box>
-            {cell(titleW, runs(`session-${x.id}-title`, [[`${depth > 0 ? `${'  '.repeat(depth - 1)}└ ` : ''}`, { fixed: true }], projectChip(x.project), [x.name, { bold: isSelf || x.status === 'waiting' }]]))}
+            {cell(titleW, runs(`session-${x.id}-title`, [[`${depth > 0 ? `${'  '.repeat(depth - 1)}└ ` : ''}`, { fixed: true }], projectChip(x.project), [x.name, { bold: isSelf || x.status === 'waiting' }], ownDispatcher?.id === x.id && !isSelf ? [' (dispatcher)', { dim: true, fixed: true }] : null]))}
             <Box width={1} flexShrink={0} />
             {whatW > 0 ? cell(whatW, what) : null}
-            {cardW > 0 ? cell(cardW, card ? line(card.status, { color: cardColor(card.status), dim: card.status === 'done' }) : line('no card', { dim: true })) : null}
+            {cardW > 0 ? cell(cardW, card ? line(card.status, { color: cardColor(card.status), dim: card.status === 'done' }) : null) : null}
             {cell(ageW, line(ago(x.since, now), { dim: true }), true)}
             <Box width={openW} flexShrink={0} justifyContent="flex-end">
               {isSelf ? line('this', { dim: true }) : x.link ? <Button key={`open-${x.id}`} label="Open" onPress={() => void openSession($, x.link as string)} /> : line(x.entrypoint === 'cli' ? (x.background ? 'bg' : 'terminal') : '', { dim: true })}
@@ -2024,19 +2069,13 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
         'inactive',
         <>
           <Box justifyContent="space-between">
-            {line(inner >= 40 ? `SESSIONS · ${live.length} live in ${own ?? (snap?.projects ? (snap.projects.length > 1 ? `${snap.projects.length} projects` : snap.projects[0].name) : 'the family folder')}` : `SESSIONS · ${live.length}`, { bold: true })}
+            {line(`SESSIONS · ${live.length} live`, { bold: true })}
             {runs('sessions-counts', [
               asking > 0 ? [`${asking} waiting on you`, { color: PALETTE.wait }] : null,
               asking > 0 && busy > 0 ? [' · ', { dim: true }] : null,
               busy > 0 ? [`${busy} busy`, { color: PALETTE.ask }] : null,
             ])}
           </Box>
-          {ownDispatcher && ownDispatcher.id !== selfId ? (
-            <Box key="own-dispatcher">
-              {cell(11, line('dispatcher', { dim: true }))}
-              {dispatchCell('own', ownDispatcher, inner - 11)}
-            </Box>
-          ) : null}
           <Box flexDirection="column">
             {!snap?.sessions ? line(snap ? "can't read Claude Code's sessions (~/.claude/sessions)" : 'reading…', { dim: true }) : live.length === 0 ? line('none', { dim: true }) : groupSessions(live).map(row)}
           </Box>
@@ -2047,7 +2086,7 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
     // A project's dispatcher: its name and a Go that brings the session up on the desktop; a background session is joined by
     // name, a terminal one has no window to bring up from here.
     const dispatchCell = (key: string, d: LiveSession | null, w: number) => {
-      if (!d) return cell(w, line('no live dispatcher', { dim: true }))
+      if (!d) return cell(w, null)
       const how = d.id === selfId ? 'this session' : d.link ? null : d.background ? `claude attach ${/\s/.test(d.name) ? `"${d.name}"` : d.name}` : 'a terminal session'
       return cell(w, <Box key={key} minWidth={0}>
         <Box flexGrow={1} flexShrink={1} minWidth={0}>{line(`${d.name}${how ? ` · ${how}` : ''}`, { bold: d.status === 'waiting', color: d.status === 'waiting' ? PALETTE.wait : undefined })}</Box>
@@ -2056,7 +2095,8 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
     }
     // The other projects under the harness: what goes on there, and the way to its dispatcher.
     const othersBox = (w: number) => {
-      const others = summariseOthers(full, own, c => WAITING({ status: c } as BoardCard))
+      // (only where something goes on: a live session, a session or a card waiting on you)
+      const others = summariseOthers(full, own, c => WAITING({ status: c } as BoardCard)).filter(o => o.live > 0 || o.waiting > 0 || o.cards > 0)
       if (others.length === 0) return null
       const inner = w - 4
       const [nameW = 14, factsW = 22] = fit([Math.max(...others.map(o => o.name.length)) + 1, 24], inner, 12)
@@ -2066,15 +2106,15 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
         w,
         'inactive',
         <>
-          {line(`OTHER PROJECTS · ${others.length}`, { bold: true })}
+          {line('OTHER PROJECTS', { bold: true })}
           <Box flexDirection="column">
             {others.map(o => (
               <Box key={`other-${o.name}`} alignItems="center">
                 {cell(nameW, line(o.name, { bold: o.waiting > 0 }))}
                 {cell(factsW, runs(`other-${o.name}-facts`, [
-                  [`${o.live} live`, { dim: o.live === 0 }],
-                  o.waiting > 0 ? [` · ${o.waiting} waiting on you`, { color: PALETTE.wait }] : null,
-                  o.cards > 0 ? [` · ${o.cards} card${o.cards > 1 ? 's' : ''} waiting`, { color: PALETTE.wait }] : null,
+                  o.live > 0 ? [`${o.live} live`, {}] : null,
+                  o.waiting > 0 ? [`${o.live > 0 ? ' · ' : ''}${o.waiting} waiting on you`, { color: PALETTE.wait }] : null,
+                  o.cards > 0 ? [`${o.live > 0 || o.waiting > 0 ? ' · ' : ''}${o.cards} card${o.cards > 1 ? 's' : ''} waiting`, { color: PALETTE.wait }] : null,
                 ]))}
                 {dispatchCell(`other-${o.name}`, o.dispatcher, dispatchW)}
               </Box>
@@ -2084,28 +2124,16 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
       )
     }
 
-    const ledger =
-      tier === 'narrow' || W < 80 ? (
-        <Box key="ledger" flexDirection="column" width={W} marginTop={gapY} gap={gapY}>
-          {sessionsBox(W)}
-          {othersBox(W)}
-          {locksBox(W)}
-          {todayBox(W)}
-          {boardBox(W)}
-          {reposBox(W)}
-        </Box>
-      ) : (
-        <Box key="ledger" flexDirection="column" width={W} marginTop={gapY} gap={gapY}>
-          {sessionsBox(W)}
-          {othersBox(W)}
-          {locksBox(W)}
-          <Box width={W}>
-            {todayBox(todayW)}
-            <Box marginLeft={GAP_X}>{boardBox(W - GAP_X - todayW)}</Box>
-          </Box>
-          {reposBox(W)}
-        </Box>
-      )
+    // One column, every box the pane's width; a box with nothing to say isn't drawn.
+    const ledger = (
+      <Box key="ledger" flexDirection="column" width={W} marginTop={gapY} gap={gapY}>
+        {sessionsBox(W)}
+        {othersBox(W)}
+        {locksBox(W)}
+        {boardBox(W)}
+        {reposBox(W)}
+      </Box>
+    )
 
     // --- the session log, the prompt, the status bar ----------------------------------
     const shown = events.slice(0, LOG_LINES)
@@ -2129,14 +2157,12 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>) {
       'inactive',
       <>
         <Box key="log-head">
-          <Text bold>session log </Text>
-          <Text dimColor>[ stream: </Text>
-          {motion('live', { kind: 'live', color: PALETTE.ok, label: 'live' })}
-          <Text dimColor> ]</Text>
+          <Text bold>LOG </Text>
+          {motion('live', { kind: 'live', color: PALETTE.ok })}
         </Box>
         <Box flexDirection="column">
           {shown.length === 0
-            ? line('nothing yet today', { dim: true })
+            ? line('nothing today', { dim: true })
             : shown.map((ev, i) => {
                 // A new line blinks its mark and stands out until it settles.
                 const age = Math.max(0, now - ev.at)

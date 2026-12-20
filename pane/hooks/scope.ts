@@ -25,10 +25,31 @@ export function scopeSnapshot(snap: Snapshot, project: string | undefined): Snap
     gates: snap.gates ? mine(snap.gates) : undefined,
     queued: snap.queued ? mine(snap.queued) : undefined,
     unlocked: snap.unlocked?.includes(project) ? [project] : undefined,
+    light: snap.light?.includes(project) ? [project] : undefined,
+    cost: snap.cost ? mine(snap.cost) : undefined,
     locks: snap.locks ? mine(snap.locks) : undefined,
     slips: snap.slips ? mine(snap.slips) : undefined,
     usage: { ...snap.usage, models: snap.usage.byProject?.[project] ?? [] },
     helperDay: snap.helperDayBy?.[project] ?? {},
+  }
+}
+
+/** Whether the pane draws a light project: every project it shows runs the light profile (one session writing at a time: no board, no lock, no review gate). */
+export function isLightPane(snap: Snapshot | null): boolean {
+  if (!snap?.light?.length) return false
+  const shown = new Set([...snap.repos.map(r => r.project), ...(snap.projects ?? []).map(p => p.name)].filter((n): n is string => !!n))
+  return shown.size > 0 && [...shown].every(n => snap.light?.includes(n))
+}
+
+/** The cost the pane shows: its one project's, else the projects' sum (the oldest of theirs as its start). None before cost.ts's first run. */
+export function costOf(snap: Snapshot | null): { usd: number; today: number; since: number | null } | null {
+  const rows = snap?.cost ?? []
+  if (rows.length === 0) return null
+  const starts = rows.map(r => r.since).filter((n): n is number => n !== null)
+  return {
+    usd: rows.reduce((n, r) => n + r.usd, 0),
+    today: rows.reduce((n, r) => n + r.today, 0),
+    since: starts.length ? Math.min(...starts) : null,
   }
 }
 

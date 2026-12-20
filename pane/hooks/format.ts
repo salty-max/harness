@@ -63,3 +63,18 @@ export function stance(model: string | null | undefined, mode: string | null | u
   const kind = /opus|sonnet|haiku|fable/.exec(model ?? '')?.[0]
   return { phase, wrong: setting === 'opusplan' && phase === 'planning' && kind && kind !== 'opus' ? 'opus' : null }
 }
+
+/** Dollars as the cost line says them: cents under a hundred, whole dollars with thousands' commas above. */
+export function dollars(n: number): string {
+  if (n < 100) return `$${n.toFixed(2)}`
+  return `$${Math.round(n).toLocaleString('en-GB')}`
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** A day as `12 Oct` (local time), the year added when it isn't `now`'s. */
+export function shortDate(at: number, now: number): string {
+  const d = new Date(at)
+  const year = d.getFullYear() === new Date(now).getFullYear() ? '' : ` ${d.getFullYear()}`
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}${year}`
+}

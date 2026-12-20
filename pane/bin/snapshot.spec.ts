@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -43,7 +43,12 @@ import {
   projectOf,
   tomlStrings,
   summaryOf,
+  readCost,
+  dirtyCount,
+  readRepo,
 } from './snapshot'
+import { cwdOf, dayBounds, dropLock, encodeDir, isLocked, projectCost, readEntry, replyKey, sumReplies, takeLock, transcriptFiles, transcriptFolders, type UsageKit } from './cost'
+import * as usageKit from '../../usage'
 
 const temp = () => mkdtempSync(join(tmpdir(), 'harness-view-'))
 
@@ -525,25 +530,41 @@ describe('past midnight', () => {
 })
 
 describe('the project switches and the check queue', () => {
-  test("[hooks] lock and [checks] queue: the defaults are the family's (lock on, queue off), an include is read, a broken file is the defaults", () => {
+  test("the profile, [hooks] lock and [checks] queue, read by the project's own config.ts; the defaults where it can't say", () => {
+    // (the tools folder is the harness's own here: its config.ts, as a project's vendored copy)
+    const tools = join(import.meta.dir, '..', '..')
     const dir = temp()
-    expect(switchesOf(dir)).toEqual({ lock: true, queue: false })
+    const full = { lock: true, queue: false, profile: 'full' }
+    expect(switchesOf(dir, tools)).toEqual(full)
     writeFileSync(join(dir, 'harness.toml'), '[hooks]\nlock = false\n[checks]\nqueue = true\n')
-    expect(switchesOf(dir)).toEqual({ lock: false, queue: true })
-    // anything but the literal false keeps the lock (config.ts refuses it, every gate stays on), anything but true no queue
-    writeFileSync(join(dir, 'harness.toml'), '[hooks]\nlock = "false"\n[checks]\nqueue = "true"\n')
-    expect(switchesOf(dir)).toEqual({ lock: true, queue: false })
+    expect(switchesOf(dir, tools)).toEqual({ lock: false, queue: true, profile: 'full' })
+    // a light profile turns the lock off unless the file sets it; a file without the line is full
+    writeFileSync(join(dir, 'harness.toml'), '[project]\nprofile = "light"\n')
+    expect(switchesOf(dir, tools)).toEqual({ lock: false, queue: false, profile: 'light' })
+    writeFileSync(join(dir, 'harness.toml'), '[project]\nprofile = "light"\n[hooks]\nlock = true\n')
+    expect(switchesOf(dir, tools)).toEqual({ lock: true, queue: false, profile: 'light' })
+    // a typo config.ts refuses (lock = "false", profile = "lite") is the defaults: every gate stays on
+    writeFileSync(join(dir, 'harness.toml'), '[hooks]\nlock = "false"\n')
+    expect(switchesOf(dir, tools)).toEqual(full)
+    writeFileSync(join(dir, 'harness.toml'), '[project]\nprofile = "lite"\n')
+    expect(switchesOf(dir, tools)).toEqual(full)
     // the family's way: the root file only includes a versioned one, and its own keys override it
     mkdirSync(join(dir, 'addon-kit'))
     writeFileSync(join(dir, 'addon-kit', 'harness.family.toml'), '[hooks]\nlock = false\n[checks]\nqueue = true\n')
     writeFileSync(join(dir, 'harness.toml'), 'include = "addon-kit/harness.family.toml"\n')
-    expect(switchesOf(dir)).toEqual({ lock: false, queue: true })
+    expect(switchesOf(dir, tools)).toEqual({ lock: false, queue: true, profile: 'full' })
     writeFileSync(join(dir, 'harness.toml'), 'include = "addon-kit/harness.family.toml"\n[checks]\nqueue = false\n')
-    expect(switchesOf(dir)).toEqual({ lock: false, queue: false })
+    expect(switchesOf(dir, tools)).toEqual({ lock: false, queue: false, profile: 'full' })
     writeFileSync(join(dir, 'harness.toml'), 'this is = = not toml')
-    expect(switchesOf(dir)).toEqual({ lock: true, queue: false })
+    expect(switchesOf(dir, tools)).toEqual(full)
     writeFileSync(join(dir, 'harness.toml'), 'include = "nowhere.toml"\n')
-    expect(switchesOf(dir)).toEqual({ lock: true, queue: false })
+    expect(switchesOf(dir, tools)).toEqual(full)
+    // no config.ts in the tools folder (an older project), or one without the parser: the defaults, a light line unread
+    writeFileSync(join(dir, 'harness.toml'), '[project]\nprofile = "light"\n')
+    expect(switchesOf(dir, temp())).toEqual(full)
+    const old = temp()
+    writeFileSync(join(old, 'config.ts'), 'export const CONFIG_FILE = "harness.toml"\n')
+    expect(switchesOf(dir, old)).toEqual(full)
   })
 
   test('the queue: the waiting checks whose process lives, in their turn; HARNESS_QUEUE says where, off says none', () => {
@@ -1051,7 +1072,7 @@ describe('several projects', () => {
     expect(tomlStrings('[tools]\ndir = "h"\n# x = "no"\n[state]\nboard = "cards"')).toEqual({ tools: { dir: 'h' }, state: { board: 'cards' } })
     const { family, puzzles } = world()
     expect(projectOf(family)).toMatchObject({ isFamily: true, board: join(family, 'board'), events: join(family, '.cache', 'harness', 'events.log') })
-    expect(projectOf(puzzles)).toEqual({ name: 'warcraft-puzzles', dir: puzzles, isFamily: false, tools: join(puzzles, 'harness'), board: join(puzzles, '.harness', 'board'), events: join(puzzles, '.harness', 'cache', 'events.log'), lock: true, queue: false })
+    expect(projectOf(puzzles)).toEqual({ name: 'warcraft-puzzles', dir: puzzles, isFamily: false, tools: join(puzzles, 'harness'), board: join(puzzles, '.harness', 'board'), events: join(puzzles, '.harness', 'cache', 'events.log'), lock: true, queue: false, profile: 'full' })
   })
 
   test('a standalone project is one repository row, named as its folder', () => {
@@ -1092,7 +1113,7 @@ describe('several projects', () => {
     const { home, family, puzzles } = world()
     const cache = temp()
     const run = Bun.spawnSync(['bun', join(import.meta.dir, 'snapshot.ts'), '--root', family, '--root', puzzles, '--cache', cache, '--projects', temp(), '--day', '2026-10-20', '--fresh'], {
-      env: { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude') },
+      env: { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), HARNESS_COST: 'off' },
       stderr: 'pipe',
     })
     expect(run.stderr.toString()).toBe('')
@@ -1105,5 +1126,162 @@ describe('several projects', () => {
     expect(snap.board.map((c: { project: string }) => c.project).sort()).toEqual(['warcraft-puzzles', 'wow-addons'])
     const listed = JSON.parse(Bun.spawnSync(['bun', join(import.meta.dir, 'snapshot.ts'), '--roots', '--cache', temp(), '--root', puzzles]).stdout.toString())
     expect(listed.roots.map((r: { dir: string }) => r.dir)).toEqual([puzzles])
+  })
+})
+
+describe("a light project's rows", () => {
+  const sh = (dir: string, ...args: string[]) => Bun.spawnSync(['git', '-C', dir, ...args], { stderr: 'ignore' })
+  test('the files a commit would still take, untracked ones too, read only when asked', () => {
+    const dir = temp()
+    sh(dir, 'init', '-q')
+    sh(dir, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'a')
+    expect(dirtyCount(dir)).toBe(0)
+    writeFileSync(join(dir, 'a.txt'), 'a')
+    writeFileSync(join(dir, 'b.txt'), 'b')
+    expect(dirtyCount(dir)).toBe(2)
+    expect(readRepo(dir)?.dirty).toBeUndefined()
+    expect(readRepo(dir, undefined, true)?.dirty).toBe(2)
+    expect(dirtyCount(temp())).toBeNull()
+  })
+})
+
+describe("the projects' cost", () => {
+  // usage.ts's own parser and prices: what a project's tools folder carries.
+  const kit = usageKit as unknown as UsageKit
+  const reply = (id: string, req: string, at: string, out = 1000, model = 'claude-opus-5-5') =>
+    JSON.stringify({ type: 'assistant', timestamp: at, requestId: req, message: { id, model, usage: { input_tokens: 0, output_tokens: out, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } })
+  // A thousand output tokens of Opus at $20 a million.
+  const ONE = 0.02
+  const folder = (projects: string, root: string, suffix = '') => {
+    const dir = join(projects, encodeDir(root) + suffix)
+    mkdirSync(dir, { recursive: true })
+    return dir
+  }
+
+  test("a forked child's copy of its opener's replies counts once; a reply with no ids every time", () => {
+    const projects = temp()
+    const root = '/p/game'
+    const dir = folder(projects, root)
+    const head = JSON.stringify({ type: 'user', cwd: root, timestamp: '2026-12-20T10:00:00Z' })
+    writeFileSync(join(dir, 'opener.jsonl'), [head, reply('m1', 'r1', '2026-12-20T10:00:01Z'), reply('m2', 'r2', '2026-12-20T10:00:02Z')].join('\n') + '\n')
+    // the fork: the opener's two replies copied, then one of its own
+    writeFileSync(join(dir, 'child.jsonl'), [head, reply('m1', 'r1', '2026-12-20T10:00:01Z'), reply('m2', 'r2', '2026-12-20T10:00:02Z'), reply('m3', 'r3', '2026-12-20T11:00:00Z')].join('\n') + '\n')
+    const cost = projectCost('game', root, [root], projects, temp(), kit, '2026-12-20')
+    expect([cost.replies, cost.usd]).toEqual([3, Math.round(3 * ONE * 100) / 100])
+    // usage.ts's per-session count would say five; across the sessions it is three.
+    expect(sumReplies([{ v: 1, file: 'a', size: 0, offset: 0, replies: [[null, 1, 0], [null, 1, 0], ['k', 1, 0], ['k', 1, 0]] }], 0, 1).usd).toBe(3)
+  })
+
+  test("a transcript is read once: only the lines it gains after, a line not yet ended waiting; a rewritten one is read again", () => {
+    const projects = temp()
+    const dir = folder(projects, '/p/game')
+    const file = join(dir, 's.jsonl')
+    writeFileSync(file, reply('m1', 'r1', '2026-12-20T10:00:00Z') + '\n' + reply('m2', 'r2', '2026-12-20T10:00:01Z').slice(0, 40))
+    const first = readEntry(file, Bun.file(file).size, undefined, kit)
+    expect([first.replies.length, first.offset]).toEqual([1, reply('m1', 'r1', '2026-12-20T10:00:00Z').length + 1])
+    appendFileSync(file, reply('m2', 'r2', '2026-12-20T10:00:01Z').slice(40) + '\n' + reply('m1', 'r1', '2026-12-20T10:00:00Z') + '\n')
+    const next = readEntry(file, Bun.file(file).size, first, kit)
+    // m2 read whole once its line ended; m1 again in the same file is the same reply
+    expect(next.replies.map(r => r[0])).toEqual([replyKey('m1|r1'), replyKey('m2|r2')])
+    expect(next.offset).toBe(Bun.file(file).size)
+    writeFileSync(file, reply('m9', 'r9', '2026-12-20T12:00:00Z') + '\n')
+    expect(readEntry(file, Bun.file(file).size, next, kit).replies.map(r => r[0])).toEqual([replyKey('m9|r9')])
+  })
+
+  test("a project's folders: its own and those under it by name, kept when their cwd is under it and under no deeper project", () => {
+    const projects = temp()
+    const cwd = (dir: string, at: string) => writeFileSync(join(dir, 'x.jsonl'), JSON.stringify({ type: 'user', cwd: at }) + '\n')
+    cwd(folder(projects, '/p/game'), '/p/game')
+    cwd(folder(projects, '/p/game', '--claude-worktrees-side'), '/p/game/.claude/worktrees/side')
+    // a sibling whose name starts like it, and a project inside it
+    cwd(folder(projects, '/p/game-old'), '/p/game-old')
+    cwd(folder(projects, '/p/game/tools'), '/p/game/tools')
+    const kept = transcriptFolders(projects, '/p/game', ['/p/game', '/p/game/tools']).map(d => d.slice(projects.length + 1))
+    expect(kept).toEqual([encodeDir('/p/game'), encodeDir('/p/game') + '--claude-worktrees-side'])
+    expect(cwdOf(join(projects, encodeDir('/p/game-old')))).toBe('/p/game-old')
+  })
+
+  test("the helpers' transcripts count with their session's; a deleted transcript's replies stay counted; today is the local day's part", () => {
+    const projects = temp()
+    const root = '/p/game'
+    const dir = folder(projects, root)
+    mkdirSync(join(dir, 's1', 'subagents'), { recursive: true })
+    writeFileSync(join(dir, 's1.jsonl'), reply('m1', 'r1', '2026-12-19T10:00:00') + '\n')
+    writeFileSync(join(dir, 's1', 'subagents', 'agent-a.jsonl'), reply('h1', 'q1', '2026-12-20T10:00:00') + '\n')
+    writeFileSync(join(dir, 's2.jsonl'), reply('m2', 'r2', '2026-12-20T11:00:00') + '\n')
+    expect(transcriptFiles(dir).map(f => f.slice(dir.length + 1)).sort()).toEqual(['s1.jsonl', 's1/subagents/agent-a.jsonl', 's2.jsonl'])
+    const cache = temp()
+    const cost = projectCost('game', root, [root], projects, cache, kit, '2026-12-20')
+    expect([cost.replies, cost.today, cost.since]).toEqual([3, Math.round(2 * ONE * 100) / 100, Date.parse('2026-12-19T10:00:00')])
+    rmSync(join(dir, 's2.jsonl'))
+    expect(projectCost('game', root, [root], projects, cache, kit, '2026-12-20').replies).toBe(3)
+    expect(dayBounds('2026-12-20')).toEqual([new Date(2026, 11, 20).getTime(), new Date(2026, 11, 21).getTime()])
+  })
+
+  test("a transcript now a deeper project's counts there alone; one that can't be read keeps what it had", () => {
+    const projects = temp()
+    const cache = temp()
+    const tools = folder(projects, '/p/game/tools')
+    writeFileSync(join(tools, 't.jsonl'), JSON.stringify({ type: 'user', cwd: '/p/game/tools' }) + '\n' + reply('t1', 'u1', '2026-12-20T10:00:00Z') + '\n')
+    const own = folder(projects, '/p/game')
+    writeFileSync(join(own, 'g.jsonl'), reply('g1', 'v1', '2026-12-20T10:00:00Z') + '\n')
+    // read while tools was no project of its own: its transcript counted with the game's
+    expect(projectCost('game', '/p/game', ['/p/game'], projects, cache, kit, '2026-12-20').replies).toBe(2)
+    // tools is a project now: its transcript, still on the disk, leaves the game's total
+    expect(projectCost('game', '/p/game', ['/p/game', '/p/game/tools'], projects, cache, kit, '2026-12-20').replies).toBe(1)
+    // and once Claude Code deletes it, the game's total doesn't take it back
+    rmSync(join(tools, 't.jsonl'))
+    expect(projectCost('game', '/p/game', ['/p/game', '/p/game/tools'], projects, cache, kit, '2026-12-20').replies).toBe(1)
+    // a transcript that grew but can't be read keeps its replies; the run goes on
+    appendFileSync(join(own, 'g.jsonl'), reply('g2', 'v2', '2026-12-20T11:00:00Z') + '\n')
+    const broken: UsageKit = { ...kit, turns: () => { throw new Error('unreadable') } }
+    expect(projectCost('game', '/p/game', ['/p/game', '/p/game/tools'], projects, cache, broken, '2026-12-20').replies).toBe(1)
+    expect(projectCost('game', '/p/game', ['/p/game', '/p/game/tools'], projects, cache, kit, '2026-12-20').replies).toBe(2)
+  })
+
+  test("cost.ts's lock: one run holds it, a stale one is taken over, and a run frees only its own", () => {
+    const lock = join(temp(), 'cost.lock')
+    expect(takeLock(lock)).toBe(true)
+    // (held, if only by this run: a second taker finds it so)
+    expect([takeLock(lock), isLocked(lock)]).toEqual([false, true])
+    writeFileSync(lock, 'another')
+    expect(takeLock(lock, Date.now() + 11 * 60_000)).toBe(true)
+    expect(isLocked(lock, Date.now() + 11 * 60_000)).toBe(false)
+    writeFileSync(lock, 'another')
+    dropLock(lock)
+    expect(existsSync(lock)).toBe(true)
+    writeFileSync(lock, String(process.pid))
+    dropLock(lock)
+    expect([existsSync(lock), isLocked(lock)]).toEqual([false, false])
+  })
+
+  test("the snapshot carries cost.ts's last figures as they stand, and none from a broken file", () => {
+    const dir = temp()
+    expect(readCost(join(dir, 'cost.json'))).toBeNull()
+    writeFileSync(join(dir, 'cost.json'), 'not json')
+    expect(readCost(join(dir, 'cost.json'))).toBeNull()
+    const file = { at: 5, day: '2026-12-20', projects: [{ project: 'game', usd: 1, today: 1, since: 1, replies: 1 }] }
+    writeFileSync(join(dir, 'cost.json'), JSON.stringify(file))
+    expect(readCost(join(dir, 'cost.json'))).toEqual(file)
+  })
+
+  test('cost.ts reads the projects the snapshot resolved and writes their figures, each priced by its own usage.ts', () => {
+    const home = temp()
+    const cache = join(home, 'cache')
+    const projects = join(home, 'projects')
+    const root = join(home, 'game')
+    mkdirSync(root, { recursive: true })
+    const dir = join(projects, encodeDir(root))
+    mkdirSync(dir, { recursive: true })
+    // (an instant with its zone: the command runs in the machine's, the tests in UTC)
+    writeFileSync(join(dir, 's.jsonl'), reply('m1', 'r1', '2026-12-20T12:00:00Z') + '\n')
+    mkdirSync(cache, { recursive: true })
+    // (one project whose tools have usage.ts, one whose tools folder has none: no figure for it)
+    writeFileSync(join(cache, 'roots.json'), JSON.stringify({ roots: [{ name: 'game', dir: root, tools: join(import.meta.dir, '..', '..') }, { name: 'bare', dir: temp(), tools: temp() }] }))
+    const run = Bun.spawnSync(['bun', join(import.meta.dir, 'cost.ts'), '--cache', cache, '--projects', projects, '--day', '2026-12-20'], { stderr: 'pipe' })
+    expect(run.stderr.toString()).toBe('')
+    const out = JSON.parse(readFileSync(join(cache, 'cost.json'), 'utf8'))
+    expect(out.projects).toEqual([{ project: 'game', usd: ONE, today: ONE, since: Date.parse('2026-12-20T12:00:00Z'), replies: 1 }])
+    expect(existsSync(join(cache, 'cost.lock'))).toBe(false)
   })
 })

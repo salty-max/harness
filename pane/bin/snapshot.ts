@@ -15,10 +15,12 @@
 // or 20 seconds went by. --fresh reads every number anew, the rows too.
 
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
+import { isLocked } from './cost'
 
-import type { BoardCard, GateRun, HarnessEvent, HelperDay, HelperDef, LiveSession, LockCard, ModelDay, QueuedRun, RepoLock, RepoRow, Slip, Snapshot, TreeRow } from '../types'
+import type { BoardCard, CostFile, GateRun, HarnessEvent, HelperDay, HelperDef, LiveSession, LockCard, ModelDay, QueuedRun, RepoLock, RepoRow, Slip, Snapshot, TreeRow } from '../types'
 
 const CHUNK = 16 * 1024 * 1024
 
@@ -36,7 +38,8 @@ function dayBounds(day: string): [number, number] {
 // --- repositories ---------------------------------------------------------
 
 function git(dir: string, args: string[]): string | null {
-  const run = Bun.spawnSync(['git', '-C', dir, ...args], { stderr: 'ignore' })
+  // (GIT_OPTIONAL_LOCKS=0: a status read refreshes no index, so it never holds .git/index.lock against a session's commit)
+  const run = Bun.spawnSync(['git', '-C', dir, ...args], { stderr: 'ignore', env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } })
   return run.exitCode === 0 ? run.stdout.toString().trim() : null
 }
 
@@ -120,7 +123,13 @@ function readTrees(dir: string, kit: TreeKit): TreeRow[] {
   }
 }
 
-export function readRepo(dir: string, kit?: StampKit): RepoRow | null {
+/** The files `git status` lists (untracked ones included): what a commit would still take. Null when git can't say. */
+export function dirtyCount(dir: string): number | null {
+  const out = git(dir, ['status', '--porcelain'])
+  return out === null ? null : out.split('\n').filter(Boolean).length
+}
+
+export function readRepo(dir: string, kit?: StampKit, withDirty = false): RepoRow | null {
   const ids = git(dir, ['rev-parse', 'HEAD', 'HEAD^{tree}'])
   if (ids === null) return null
   const [head, tree] = ids.split('\n')
@@ -179,7 +188,10 @@ export function readRepo(dir: string, kit?: StampKit): RepoRow | null {
     review = { sha, at: packet.at, verdict: null, isCurrent: head.startsWith(sha) || sha.startsWith(head) }
   }
 
-  return { name: basename(dir), head: head.slice(0, 7), check, failed: failedCheck(dir, check?.at ?? 0), review, ahead: ahead === null ? null : Number(ahead) }
+  const row: RepoRow = { name: basename(dir), head: head.slice(0, 7), check, failed: failedCheck(dir, check?.at ?? 0), review, ahead: ahead === null ? null : Number(ahead) }
+  // (a light project's box says how many files are uncommitted: one git call more, so only where it is drawn)
+  if (withDirty) row.dirty = dirtyCount(dir)
+  return row
 }
 
 /** The repositories of a root: a folder of them (the family), else the root itself when it is one (a standalone project). */
@@ -190,10 +202,10 @@ const repoDirs = (root: string) =>
         .filter(e => e.isDirectory() && existsSync(join(root, e.name, '.git', 'HEAD')))
         .map(e => join(root, e.name))
 
-export function readRepos(root: string, kit?: StampKit, trees?: TreeKit): RepoRow[] {
+export function readRepos(root: string, kit?: StampKit, trees?: TreeKit, withDirty = false): RepoRow[] {
   return repoDirs(root)
     .map(dir => {
-      const row = readRepo(dir, kit)
+      const row = readRepo(dir, kit, withDirty)
       const own = row && trees ? readTrees(dir, trees) : []
       return row && own.length > 0 ? { ...row, trees: own } : row
     })
@@ -238,7 +250,7 @@ export function repoMarks(root: string): string {
 const REPOS_MS = 20_000
 
 /** The rows again when nothing of the repositories moved since their last read, else read anew. */
-export function cachedRepos(root: string, cacheDir: string, kit: StampKit | undefined, isFresh: boolean, file = 'repos.json', trees?: TreeKit): RepoRow[] {
+export function cachedRepos(root: string, cacheDir: string, kit: StampKit | undefined, isFresh: boolean, file = 'repos.json', trees?: TreeKit, withDirty = false): RepoRow[] {
   const path = join(cacheDir, file)
   const marks = repoMarks(root)
   if (!isFresh && existsSync(path)) {
@@ -247,7 +259,7 @@ export function cachedRepos(root: string, cacheDir: string, kit: StampKit | unde
       if (was.marks === marks && Date.now() - was.at < REPOS_MS) return was.repos
     } catch {}
   }
-  const repos = readRepos(root, kit, trees)
+  const repos = readRepos(root, kit, trees, withDirty)
   mkdirSync(cacheDir, { recursive: true })
   const tmp = `${path}.${process.pid}`
   writeFileSync(tmp, JSON.stringify({ marks, at: Date.now(), repos }))
@@ -1218,37 +1230,43 @@ export type ProjectRoot = {
   tools: string
   board: string
   events: string
-  /** `[hooks] lock` (true unless the file says false): whether the board is a lock; false, a list. */
+  /** `[hooks] lock` (true unless the file says false, or a light profile leaves it unset): whether the board is a lock; false, a list. */
   lock: boolean
   /** `[checks] queue` (false unless the file says true): whether its checks wait their turn on the machine. */
   queue: boolean
+  /** `[project] profile`: light, one session writing at a time (no board, no lock, no review gate); full otherwise. */
+  profile: 'full' | 'light'
 }
 
-type Table = Record<string, unknown>
-const isTable = (v: unknown): v is Table => !!v && typeof v === 'object' && !Array.isArray(v)
-const mergeTables = (a: Table, b: Table): Table => {
-  const out: Table = { ...a }
-  for (const [k, v] of Object.entries(b)) out[k] = isTable(v) && isTable(out[k]) ? mergeTables(out[k] as Table, v) : v
-  return out
+/** The parts of a project's own config.ts the pane reads (the harness's copy in its tools folder): the parser, never a second one here. */
+type ConfigKit = {
+  readToml: (file: string, root: string) => Record<string, unknown>
+  parseConfig: (root: string, raw: Record<string, unknown>) => { profile?: string; hooks: { lock: boolean }; checks?: { queue?: boolean } }
 }
 
-/** A harness.toml's tables with its `include` read first (three deep, as config.ts does); `{}` when it can't be read. */
-function readTomlTables(file: string, root: string, depth = 0): Table {
+/** What a project runs, as its own config.ts reads its harness.toml. */
+export type Switches = { lock: boolean; queue: boolean; profile: 'full' | 'light' }
+
+/**
+ * A root's `[project] profile`, `[hooks] lock` and `[checks] queue`, read by the project's own config.ts (`readToml`, its
+ * include followed, then `parseConfig`: a light profile turns the lock off unless the file sets it). The root is given,
+ * never found (config.ts's HARNESS_ROOT may name another project). No config.ts with the parser, or a file it refuses
+ * (a typo, a missing include), and the defaults stand: the full profile, the lock on, no queue. An older copy without
+ * profiles reads as full.
+ */
+export function switchesOf(dir: string, tools: string): Switches {
+  const defaults: Switches = { lock: true, queue: false, profile: 'full' }
+  const file = join(dir, 'harness.toml')
+  if (!existsSync(file)) return defaults
   try {
-    const own = Bun.TOML.parse(readFileSync(file, 'utf8')) as Table
-    const inc = own.include
-    if (typeof inc !== 'string' || depth > 3) return own
-    const path = inc.startsWith('/') ? inc : join(root, inc)
-    return mergeTables(readTomlTables(path, dirname(path), depth + 1), own)
+    // (synchronous: projectOf is, and Bun's require loads a TypeScript module)
+    const kit = require(join(tools, 'config.ts')) as Partial<ConfigKit>
+    if (typeof kit.readToml !== 'function' || typeof kit.parseConfig !== 'function') return defaults
+    const conf = kit.parseConfig(dir, kit.readToml(file, dir))
+    return { lock: conf.hooks.lock !== false, queue: conf.checks?.queue === true, profile: conf.profile === 'light' ? 'light' : 'full' }
   } catch {
-    return {}
+    return defaults
   }
-}
-
-/** A root's `[hooks] lock` and `[checks] queue`: the pane's own reading (never config.ts: HARNESS_ROOT in its environment may name another project). */
-export function switchesOf(dir: string): { lock: boolean; queue: boolean } {
-  const toml = readTomlTables(join(dir, 'harness.toml'), dir)
-  return { lock: !isTable(toml.hooks) || toml.hooks.lock !== false, queue: isTable(toml.checks) && toml.checks.queue === true }
 }
 
 /** The strings of a harness.toml's tables, `[section] key = "value"` (all the roots need of it). */
@@ -1270,21 +1288,22 @@ export function tomlStrings(text: string): Record<string, Record<string, string>
 /** A root's tools, board and events where its kind keeps them (harness.toml's [tools] and [state] for a standalone repository). */
 export function projectOf(dir: string): ProjectRoot {
   const name = basename(dir)
-  if (existsSync(join(dir, 'addon-kit', 'q.ts'))) return { name, dir, isFamily: true, tools: join(dir, 'addon-kit'), board: join(dir, 'board'), events: join(dir, '.cache', 'harness', 'events.log'), ...switchesOf(dir) }
+  if (existsSync(join(dir, 'addon-kit', 'q.ts'))) return { name, dir, isFamily: true, tools: join(dir, 'addon-kit'), board: join(dir, 'board'), events: join(dir, '.cache', 'harness', 'events.log'), ...switchesOf(dir, join(dir, 'addon-kit')) }
   let toml: Record<string, Record<string, string>> = {}
   try {
     toml = tomlStrings(readFileSync(join(dir, 'harness.toml'), 'utf8'))
   } catch {}
   const state = toml.state ?? {}
   const stateDir = state.dir ?? '.harness'
+  const tools = join(dir, toml.tools?.dir ?? 'harness')
   return {
     name,
     dir,
     isFamily: false,
-    tools: join(dir, toml.tools?.dir ?? 'harness'),
+    tools,
     board: join(dir, state.board ?? join(stateDir, 'board')),
     events: join(dir, state.cache ? join(state.cache, 'events.log') : join(stateDir, 'cache', 'events.log')),
-    ...switchesOf(dir),
+    ...switchesOf(dir, tools),
   }
 }
 
@@ -1349,12 +1368,36 @@ async function readProject(
     if (typeof kit.worktreesOf === 'function' && typeof kit.treeState === 'function') trees = kit as TreeKit
   } catch {}
   const tag = <T extends object>(x: T): T & { project: string } => ({ ...x, project: p.name })
-  const repos = (existsSync(p.dir) ? cachedRepos(p.dir, o.cacheDir, stamps, o.isFresh, o.isFirst ? 'repos.json' : `repos-${p.name}.json`, trees) : []).map(tag)
+  const repos = (existsSync(p.dir) ? cachedRepos(p.dir, o.cacheDir, stamps, o.isFresh, o.isFirst ? 'repos.json' : `repos-${p.name}.json`, trees, p.profile === 'light') : []).map(tag)
   const board = readBoard(p.board, o.day, cards).map(tag)
   const sessions = readSessions(o.sessionsDir, p.dir, o.transcripts.sessions)?.map(tag)
   const log = o.eventsFile ? readEventLog(o.eventsFile, o.since).map(tag) : []
   const gates = o.eventsFile ? readGates(join(dirname(o.eventsFile), 'running')).map(tag) : []
   return { repos, board, sessions, log, gates, cards, opened: join(dirname(p.events), 'opened') }
+}
+
+// --- the projects' cost -----------------------------------------------------
+
+/** How old cost.ts's figures may get before a read starts it again: it reads only what the transcripts gained since. */
+export const COST_MS = 60_000
+
+/** cost.ts's last figures, or none (never run yet, a broken file). */
+export function readCost(path: string): CostFile | null {
+  try {
+    const c = JSON.parse(readFileSync(path, 'utf8')) as CostFile
+    return typeof c.at === 'number' && Array.isArray(c.projects) ? c : null
+  } catch {
+    return null
+  }
+}
+
+/** cost.ts in the background when its figures are older than COST_MS, detached: the read never waits on it (a cold one takes seconds). It keeps its own lock, so two reads start one run. */
+function startCost(cacheDir: string, at: number) {
+  if (Date.now() - at < COST_MS || isLocked(join(cacheDir, 'cost.lock'))) return
+  try {
+    const child = spawn(process.execPath, [join(import.meta.dir, 'cost.ts'), '--cache', cacheDir], { detached: true, stdio: 'ignore', env: process.env })
+    child.unref()
+  } catch {}
 }
 
 // The pane reads every two seconds while shown: what one session read is the others' for as long.
@@ -1455,6 +1498,12 @@ if (import.meta.main) {
     snapshot.slips = isSlipped ? slips : undefined
     const unlocked = roots.filter(r => !r.lock).map(r => r.name)
     if (unlocked.length > 0) snapshot.unlocked = unlocked
+    const light = roots.filter(r => r.profile === 'light').map(r => r.name)
+    if (light.length > 0) snapshot.light = light
+    // (each project's estimated cost: cost.ts's figures, read as they stand; a read past their age starts it again, in the background)
+    const cost = readCost(join(cacheDir, 'cost.json'))
+    if (cost) snapshot.cost = cost.projects
+    if (process.env.HARNESS_COST !== 'off') startCost(cacheDir, cost?.at ?? 0)
     // (the queue is the machine's, one folder for every project: read only while some project queues its checks)
     if (roots.some(r => r.queue)) {
       snapshot.queued = readQueued(queueDirOf(process.env, home)).map(q => {
