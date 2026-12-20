@@ -82,6 +82,16 @@ How sessions work together (behaviour: no hook checks these):
 - **A new task asked in a session that has its own is opened as a child** (the `child`
   skill): tell the user its name and where to find it, write nothing for it here. A
   small follow-up of the same thread stays.
+{{#light}}
+- **The dispatch does no task itself.** The dispatch is the session that started the
+  project from its pitch in the project's own folder, or one the user gave `/child`
+  alone; a child is never the dispatch. Every task that writes files or takes more than
+  a few commands goes to a child, so the dispatch's context stays on the project and
+  each child loads only what its task needs. A follow-up of a child's task goes to that
+  child; a new task while a child runs joins it when related, or waits for it. The
+  dispatch answers questions itself, and relays, checks, pushes and archives; unsure
+  whether a task is small, it opens a child.
+{{/light}}
 {{#opener}}
 - **Every decision is taken in the opener, never in a child**
   (`[session] decisions = "opener"`). A child asks the user nothing: it sends each

@@ -297,6 +297,7 @@ describe("init: the profiles", () => {
     expect(text).toContain("What rests on discipline, with no hook behind it:");
     expect(text).toContain("- **Review before the commit**: the `reviewer` helper reads every code, data or rule");
     expect(text).toContain("- **One child at a time.**");
+    expect(text).toContain("- **The dispatch does no task itself.**");
     expect(text).not.toMatch(/(?<!no )card\b|board\.ts|packet\.ts|review\.ts|session\.ts check|\{\{|\}\}/);
     // (the lock and worktrees switches say nothing in the light section: doctor names them instead)
     expect(renderSection(conf('[project]\nprofile = "light"\n[hooks]\nlock = true\n[session]\nworktrees = true\n'))).toBe(text);
@@ -311,7 +312,7 @@ describe("init: the profiles", () => {
         for (const opener of [true, false]) {
           const text = fill(template, "harness", "CLAUDE.md", { lock, worktrees, opener, light: false });
           expect(text).toContain("- **One task, one session, one card.**");
-          expect(text).not.toMatch(/light harness|What rests on discipline|One child at a time/);
+          expect(text).not.toMatch(/light harness|What rests on discipline|One child at a time|The dispatch does no task itself/);
         }
   });
 

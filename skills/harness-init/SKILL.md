@@ -229,8 +229,12 @@ skeleton, the harness); the session writes what must be the project's own
    its rulings, so it is the opener of everything after. Follow the `child`
    skill's « `/child` alone: the dispatch »: say in a line that this session
    is the dispatch now, and from then on every new task the user asks here is
-   opened as a child. That section's model rule holds: a dispatch off Sonnet
-   says so in the same line and asks the user to switch. When the project went
+   opened as a child. The project's CLAUDE.md carries the same rule (« The
+   dispatch does no task itself », in the Harness section of a light project),
+   so it holds after a compaction, when this skill's text is long gone. The
+   child skill's model rule
+   holds: a dispatch off Sonnet says so in the same line and asks the user to
+   switch. When the project went
    to `~/code/<name>`, this session's folder is not the project's, so its
    children would open in the wrong place: say instead that the project's
    dispatch is the first session the user opens in `~/code/<name>`, and that
