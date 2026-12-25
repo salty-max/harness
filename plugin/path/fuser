@@ -1,0 +1,13 @@
+#!/bin/sh
+# Looking is fine, -k (kill) is refused.
+here=$(cd "${0%/*}" && pwd)
+for a; do
+  case $a in
+  --kill | -[!-]*k* | -k*)
+    echo "harness: fuser -k refused, it can reach another session's processes. Stop what you started by its id: kill <pid>" >&2
+    exit 126
+    ;;
+  esac
+done
+PATH=$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$here" | paste -sd: -)
+exec fuser "$@"

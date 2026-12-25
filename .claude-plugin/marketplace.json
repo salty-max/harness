@@ -1,0 +1,12 @@
+{
+  "name": "harness",
+  "owner": { "name": "salty-max" },
+  "description": "The harness: rules and git gates for sessions of Claude Code",
+  "plugins": [
+    {
+      "name": "harness",
+      "source": "./plugin",
+      "description": "Git gates for Claude's shell, one check command, session rules, a reviewer and an architect"
+    }
+  ]
+}

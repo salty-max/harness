@@ -1,7 +1,8 @@
 # The harness as a plugin: the design
 
-Not built. The harness that runs today is the vendored one (`docs/design.md`); this page is
-what the plugin version is, what it leaves out, and how it is tried.
+Built in `plugin/` and on trial: no real project uses it. The harness that projects run is the
+vendored one (`docs/design.md`); this page is what the plugin version is, what it leaves out,
+and how it is tried.
 
 ## What it is
 
@@ -25,9 +26,9 @@ Three principles decide what is in it:
 | Part | What it does |
 |---|---|
 | `hooks/hooks.json` | One hook, `SessionStart`: in a project that opts in, it sets up the shell and gives the session the rules |
-| `githooks/` | `commit-msg` (no AI trailer), `pre-push` (a passing check on what is pushed, no AI trailer in it), and every other hook name, forwarding to the project's own |
-| `shims/` | Stand-ins for `pkill`, `killall`, `fuser` and the external `kill`, which refuse (`fuser` only with `-k`) |
-| `bin/harness` | The one command: `harness check`, `harness status` |
+| `githooks/` | `commit-msg` (no AI trailer), `pre-push` (a passing check on what is pushed, no AI trailer in it), and the other client hook names, forwarding to the project's own |
+| `path/` | What goes first in `PATH`: `harness` (`harness check`, `harness status`), and stand-ins for `pkill`, `killall`, `fuser` and the external `kill`, which refuse (`fuser` only with `-k`). Not `bin/`: claude.ai refuses a plugin that has one |
+| `env.sh`, `lib.sh` | What the session start has Claude's shell read before each command; what the hooks and the command share |
 | `agents/` | `reviewer` and `architect` |
 | `skills/` | `init` (a new project, or one to adopt) and `child` (open a task in its own session, see it through) |
 | `rules.md` | The session rules, under 10,000 characters: the cap on what a hook may add |
@@ -54,17 +55,31 @@ to `CLAUDE_ENV_FILE`, the file Claude Code reads before each Bash command:
   `githooks/`). It adds to a count already set, never replaces it. Nothing is written in the
   repository, a worktree and a fresh clone are covered with no install step, and a push made
   by a script is judged like one Claude types.
-- **the stand-ins' folder**, first in `PATH`.
+- **`path/`**, first in `PATH`.
+
+Both run from a read-only copy in `~/.cache/harness-plugin/`, named after the sum of its
+contents. git tells a hook manager that this folder is the repository's hooks folder, so an
+install such as lefthook's would otherwise write over the gates of every project. It stops
+instead, and is run as `GIT_CONFIG_COUNT=0 lefthook install`, again after each change of
+`lefthook.yml`: the sync lefthook tries when its hooks run cannot write there either. A copy also stays when an update
+replaces the plugin under a running session. `harness status` compares the copy with its name,
+and a session start puts a changed one back (read-only does not stop root, so there an install or a sync does write over the gates until then). A copy that is
+gone is said by each command.
+
+A repository is judged by its own `harness.toml`: another one reached from the
+same session keeps its own hooks and is not judged.
 
 **The project's own git hooks still run.** `core.hooksPath` replaces the whole folder, so a
 hook the plugin does not ship would be skipped without a word. The plugin ships every client
-hook name; each does its own work, then runs the project's (its local `core.hooksPath`, husky's
+hook name but `reference-transaction` and `post-index-change`, which git runs many times a
+command (`harness status` names a project's hook that is not forwarded); each does its own work, then runs the project's (its local `core.hooksPath`, husky's
 included, else `.git/hooks`) with the same arguments and input.
 
 **The check stamp.** `harness check` runs the project's check, keeps the log in
 `.cache/logs/`, prints one verdict line, and on a pass records the tree it ran on under the
 repository's common git folder. `pre-push` refuses a commit whose tree has no record. The
-stamp's place and name are the vendored harness's.
+stamp's place and name are the vendored harness's. Every file git does not ignore counts, a
+stray one included, so a check names the files it counted that `HEAD` does not hold.
 
 **Kills.** `pkill`, `killall`, `fuser -k` and `xargs kill` are refused, because they can reach
 another session's server. The shell's own `kill <pid>` passes. The word in a document, a
@@ -77,10 +92,16 @@ refused too when Claude runs it: it names its process by id instead.
 |---|---|
 | `git push --no-verify`, `git -c core.hooksPath=…`, unsetting the variables | A rule in `rules.md`; the user's own ask rule on `--no-verify` on this computer; CI |
 | `/usr/bin/pkill`, `kill $(lsof -ti:3000)` | A rule in `rules.md` |
-| The plugin off, or its folder gone | Nothing local: git ignores a missing hooks folder silently. `harness status` says whether the gates are on, and `rules.md` has a session run it before its first push |
+| A push from a bare repository, or with `--git-dir` from another folder | Nothing local: there is no `harness.toml` to read. CI |
+| The plugin off | Nothing local. `harness status` is then no command at all, and `rules.md` has a session run it before its first push |
 | A pull request merged red | GitHub, where branch protection is available; else the owner, who merges |
 
 These are gates against carelessness, not against intent.
+
+Two limits. A relative `core.hooksPath` that git ignores (husky's `.husky/_`) is looked up in
+the worktree at hand, so its `post-checkout` does not run on `git worktree add`. And the first
+push to a remote with no branch judges the whole history: a project with old AI credits says
+`trailers = false`, by the owner's decision.
 
 **CI is the gate nobody skips.** `init` writes a workflow that runs the same check on a pull
 request, one job, a newer push cancelling the older run. Slow jobs (end-to-end, Lighthouse)
@@ -122,7 +143,7 @@ vendored harness. The two live side by side in this repository.
 
 ## Where it lives, and updates
 
-`plugin/` in this repository, listed by `.claude-plugin/marketplace.json` at its root. The
+`plugin/` in this repository (its tests are `plugin.test.ts`, outside it), listed by `.claude-plugin/marketplace.json` at its root. The
 repository is public, so a Claude account can add it as a marketplace.
 
 - **On this computer** a third-party marketplace does not update by itself: a new version
@@ -134,27 +155,25 @@ repository is public, so a Claude account can add it as a marketplace.
 
 ## What is proven
 
-Tested on 25 December 2026 with Claude Code 2.1.358, a probe plugin loaded with
-`--plugin-dir`, and a throwaway repository pushing to a local bare one:
+With Claude Code 2.1.358, the plugin installed from its local marketplace in the dummy
+project, and a local bare repository as its remote:
 
 | Claim | Result |
 |---|---|
-| A plugin's `SessionStart` hook gives the session a rule | Holds |
-| The environment sets git's hooks folder for Claude's shell; the repository's config stays untouched | Holds |
-| `commit-msg` refuses an AI trailer; `pre-push` refuses an unchecked tree, from a script too, and lets a checked one through | Holds |
-| The project's own `commit-msg` runs after the plugin's | Holds |
-| A project's hook the plugin does not ship | Skipped silently: hence every name is shipped |
-| A linked worktree is covered with no install | Holds (with the variables set by hand) |
-| `pkill` and `xargs kill` refused, the shell's `kill` of its own job allowed | Holds |
-| The gates are still on after a resume and after a change of folder | Holds |
-| A helper shipped by the plugin has the same gates and the `harness` command | Holds |
+| In a desktop session, beside the owner's settings and other plugins: the rules, the trailer refused, the project's `pre-commit`, `harness check`, `pkill` refused | Holds |
+| The session is given the rules | Holds, after a compaction too |
+| `commit-msg` refuses an AI trailer; `pre-push` refuses an unchecked tree and lets a checked one through; the repository's config stays untouched | Holds |
+| The project's own `pre-commit` runs | Holds |
+| `pkill` refused, the word in a command's text left alone | Holds |
+| The gates are on after a resume and a compaction, and in a helper the plugin ships | Holds |
+| With the plugin on, a project without `version = 2` gets no rule, no variable and no `harness` command | Holds |
+
+`plugin.test.ts` holds the rest: bash and zsh, a linked worktree, a push from a script, a git
+environment already set, husky's folder, lefthook's install, `xargs kill`.
 
 Not verified, each with the probe that settles it:
 
-- The gates after a compaction and a clear: a session taken through each, then
-  `harness status`.
-- The plugin installed from the marketplace in the desktop app, rather than `--plugin-dir`:
-  the dummy project, opened there.
+- The gates after a clear: `harness status` after one.
 - A plugin's hooks and `CLAUDE_ENV_FILE` in a cloud thread: the cloud trial. If they do not
   work there, the cloud keeps the skills and helpers, and CI is its only gate.
 - Punaise's sign-in through its plugin in a cloud thread: the cloud trial.
@@ -190,5 +209,5 @@ through worktrees and pull requests, come last.
 - Does a review stay a rule, or is it recorded and checked before a push as it is today? The
   design says a rule.
 - Does the plugin ever replace the WoW family's harness? Nothing here needs it to.
-- The cloud trial needs a GitHub repository, private or public, and access to the Projects
-  beta.
+- The cloud trial needs the dummy on GitHub, and this repository pushed so that the Claude
+  account can add the marketplace.

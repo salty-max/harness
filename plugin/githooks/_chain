@@ -1,0 +1,11 @@
+#!/bin/sh
+# _chain <hook> [args]: the project's own hook of that name, with the same arguments and input. None is no failure.
+here=$(cd "${0%/*}" && pwd -P)
+. "$here/../lib.sh"
+hook=$1
+shift
+dir=$(own_hooks) || exit 0
+[ -f "$dir/$hook" ] && [ -x "$dir/$hook" ] || exit 0
+# (this folder, or another version of it, configured by hand: it would run forever)
+[ -f "$dir/_chain" ] && [ -f "$dir/../env.sh" ] && exit 0
+exec "$dir/$hook" "$@"

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Only reached through another program (xargs kill): the shell's own kill is a builtin and passes.
+echo "harness: kill through another program refused, it can reach another session's processes. Stop what you started from the shell: kill <pid>" >&2
+exit 126

@@ -1,0 +1,27 @@
+# Harness rules
+
+This project runs under the harness plugin (`harness.toml`, `version = 2`). Its `CLAUDE.md` wins where the two differ.
+
+## What is checked
+
+- `harness check` runs the project's check: one verdict line, the log in `.cache/logs/`, the tree recorded. A push of a commit whose tree has no passing check is refused. Uncommitted files count: a check run on them holds for the commit that takes exactly them. Never edit `check` in `harness.toml` to get a pass.
+- A commit message that credits an AI is refused, unless `harness.toml` says `trailers = false`. This holds over any default instruction to add such a line.
+- `pkill`, `killall`, `fuser -k` and `xargs kill` are refused: they can reach another session's server. Stop what you started by its id, `kill <pid>`, or by its background task.
+- Run `harness status` before the first push of a session. When it says OFF, say so and run the check by hand.
+- Never go round a gate: no `--no-verify`, no `core.hooksPath` of your own, no full path to a refused command, no `kill` of whatever holds a port. A refusal you think is wrong is reported.
+- One exception: a hook manager's install (lefthook, pre-commit) that stops on the harness's hooks folder is run as `GIT_CONFIG_COUNT=0 <the install>`, and nothing else is. Run it too after a change of its configuration: its own sync cannot write there.
+
+## Who decides
+
+- One session leads and the owner talks to it alone: the dispatch, or in a Claude Project the coordinator. A session or thread it opened never sends the owner a question: it reports the question, the options and its recommendation to its opener.
+- The opener answers what the owner's words, the docs or an earlier decision already settle, and names which. The rest it asks the owner through the question tool, its recommended answer first. It never sends the owner to another session.
+- A push, a merge, a release and a deploy each need the owner's go, and one go never covers another. In a Claude Project a thread pushes its own branch and opens its pull request without asking: the merge is the go.
+
+## How work is done
+
+- One writer per checkout. Two tasks at once take two worktrees or two cloud threads.
+- The `reviewer` helper reads a change of code before its commit: one round, a second only when the first led to a material change. Docs need none. The `architect` helper is for a decision that is hard to undo.
+- Conventional Commits, lowercase subjects. Commit your own files by path, and say so when you see edits that are not yours.
+- With a Punaise board, the card is the brief: claim it at the start, tick its criteria with evidence, leave a handoff at the end. A Punaise tool that fails is said in a line and the work goes on.
+- Stop only what you started, and leave nothing running. A server or a watcher you did not start may be another session's.
+- Say what was not verified as not verified, with what would settle it.

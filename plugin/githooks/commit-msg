@@ -1,0 +1,14 @@
+#!/bin/sh
+# No AI credit in a commit message (harness.toml: trailers = false allows it), then the project's own commit-msg.
+here=${0%/*}
+. "$here/../lib.sh"
+top=$(git rev-parse --show-toplevel)
+if opted && [ "$(cfg trailers)" != false ]; then
+  bad=$("$here/_ai" <"$1") || {
+    echo "harness: commit refused, its message credits an AI:" >&2
+    printf '%s\n' "$bad" | sed 's/^/  /' >&2
+    echo "Take the line out and commit again." >&2
+    exit 1
+  }
+fi
+exec "$here/_chain" commit-msg "$@"

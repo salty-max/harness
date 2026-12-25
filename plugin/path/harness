@@ -1,0 +1,85 @@
+#!/bin/sh
+# harness check    runs the project's check: one verdict line, the log in .cache/logs/, a pass recorded for pre-push
+# harness status   whether the gates are on in this shell, and whether HEAD has a passing check
+plugin=$(cd "$(dirname "$0")/.." && pwd)
+. "$plugin/lib.sh"
+top=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "harness: not in a git repository" >&2; exit 2; }
+cd "$top" || exit 2
+opted || { echo "harness: $top does not opt in (harness.toml, version = 2)" >&2; exit 2; }
+
+# The tree a commit of everything here would hold, through an index of its own. (cp -p: git compares a file whose
+# size is the same only when its time is not older than the index's)
+work_tree() {
+  index=$(mktemp) || return 1
+  cp -p "$(git rev-parse --git-path index)" "$index" 2>/dev/null || rm -f "$index"
+  said=$(GIT_INDEX_FILE=$index git add -A 2>&1) && GIT_INDEX_FILE=$index git write-tree || { printf '%s\n' "$said" >&2; false; }
+  code=$?
+  rm -f "$index"
+  return $code
+}
+
+check() {
+  command=$(cfg check)
+  [ -n "$command" ] || { echo "harness: no check in harness.toml (check = \"…\")" >&2; exit 2; }
+  mkdir -p .cache/logs
+  log=.cache/logs/check-$(date -u +%Y%m%dT%H%M%SZ)-$$.log
+  git check-ignore -q "$log" || echo '*' >.cache/logs/.gitignore
+  before=$(work_tree) || { echo "harness: git cannot make a tree of these files (above), so no check can be recorded" >&2; exit 2; }
+  start=$(date +%s)
+  sh -c "$command" >"$log" 2>&1 </dev/null
+  code=$?
+  took=$(($(date +%s) - start))s
+  ls -t .cache/logs/check-*.log | tail -n +11 | while read -r old; do rm -f "$old"; done
+  dir=$(stamps)
+  if [ "$code" != 0 ]; then
+    rm -f "$dir/check-$before"
+    tail -n 25 "$log"
+    echo "check: FAILED (exit $code, $took) · $log"
+    exit "$code"
+  fi
+  after=$(work_tree)
+  if [ "$after" != "$before" ]; then
+    echo "check: ok ($took) but NOT recorded, files changed while it ran: run it again · $log"
+    [ -n "$after" ] && git diff-tree -r --name-only "$before" "$after" | few
+    exit 1
+  fi
+  mkdir -p "$dir"
+  find "$dir" -name 'check-*' -mtime +30 -exec rm -f {} +
+  printf '{"tree":"%s","at":"%s","command":"harness check","seconds":%s}\n' "$before" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${took%s}" >"$dir/check-$before"
+  echo "check: ok ($took) · recorded $(echo "$before" | cut -c1-7) · $log"
+  head=$(git rev-parse -q --verify 'HEAD^{tree}') && [ "$head" = "$before" ] && return
+  echo "It holds for a commit that takes all of these, and for no other:"
+  if [ -n "$head" ]; then git diff-tree -r --name-only "$head" "$before" | few; else echo "  every file here"; fi
+}
+
+few() { awk 'NR <= 10 { print "  " $0 } END { if (NR > 10) print "  and " NR - 10 " more" }'; }
+
+status() {
+  on=0
+  version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$plugin/.claude-plugin/plugin.json")
+  if [ "$(git config --get core.hooksPath)" != "$plugin/githooks" ]; then
+    echo "git gates: OFF"
+    on=1
+  elif ! whole "$plugin"; then
+    echo "git gates: OFF, something wrote over them in $plugin: start a new session"
+    on=1
+  else
+    echo "git gates: on"
+  fi
+  if [ "$(command -v pkill)" = "$plugin/path/pkill" ]; then echo "kill stand-ins: on"; else echo "kill stand-ins: OFF"; on=1; fi
+  echo "check: $(cfg check)"
+  tree=$(git rev-parse -q --verify 'HEAD^{tree}')
+  if [ -n "$tree" ] && [ -f "$(stamps)/check-$tree" ]; then echo "HEAD: checked"; else echo "HEAD: no passing check, a push of it is refused"; fi
+  own=$(own_hooks)
+  for n in reference-transaction post-index-change; do
+    [ -x "$own/$n" ] && echo "the project's own $n hook does NOT run here: the plugin does not forward it"
+  done
+  echo "harness $version · $plugin"
+  return $on
+}
+
+case $1 in
+check) check ;;
+status) status ;;
+*) sed -n '2,3s/^# //p' "$0" >&2; exit 2 ;;
+esac
