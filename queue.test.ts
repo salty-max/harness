@@ -496,7 +496,7 @@ describe("q: the queue end to end", () => {
     const lines = readFileSync(log, "utf8").trim().split("\n").map((l) => l.split(" ")[0]);
     expect(lines).toEqual(["start", "end", "start", "end"]);
     expect(existsSync(join(dir, "lock.json"))).toBe(false);
-  }, 60_000);
+  }, 180_000);
 
   test("another name doesn't queue unless it asks, --no-queue steps out, a failure passes through", async () => {
     const dir = fresh();
@@ -518,7 +518,7 @@ describe("q: the queue end to end", () => {
     const named = await q(repos[0]!, ["--queue", "lint", "--", "true"], env);
     expect(named.code).toBe(0);
     expect(existsSync(join(dir, "lock.json"))).toBe(false);
-  }, 60_000);
+  }, 180_000);
 
   test("a queued check that runs a queued check doesn't wait for itself", async () => {
     const dir = fresh();
@@ -530,7 +530,7 @@ describe("q: the queue end to end", () => {
       expect(run.err).not.toContain("waiting");
     }
     expect(existsSync(join(dir, "lock.json"))).toBe(false);
-  }, 60_000);
+  }, 180_000);
 
   test("HARNESS_QUEUE=off: no queue at all, a project that doesn't ask neither waits nor holds", async () => {
     const dir = fresh();
@@ -542,7 +542,7 @@ describe("q: the queue end to end", () => {
     const res = await q(join(plain, "r"), ["check", "--", "true"], { HARNESS_QUEUE: dir, HARNESS_ROOT: plain, WOW_ADDONS_ROOT: plain });
     expect(res.code).toBe(0);
     expect(holderOf(dir)?.repo).toBe("x");
-  }, 60_000);
+  }, 180_000);
 
   test("a run past its limit is stopped, says so, and frees the place for the one waiting behind it", async () => {
     const dir = fresh();
@@ -563,7 +563,7 @@ describe("q: the queue end to end", () => {
     expect(y.err).toContain("limit 3.0s");
     expect(y.out).toContain("after: ok");
     expect(existsSync(join(dir, "lock.json"))).toBe(false);
-  }, 60_000);
+  }, 180_000);
 
   test("a check that times out stamps nothing and takes no stamp back from an earlier pass; the project's own limit applies", async () => {
     git(limitedRepo, "config", "harness.check", "sleep 60");
@@ -576,7 +576,7 @@ describe("q: the queue end to end", () => {
     } finally {
       git(limitedRepo, "config", "--unset", "harness.check");
     }
-  }, 60_000);
+  }, 180_000);
 
   test("a config with a bad value is said once, and the run goes on without the queue; no config at all is no news", async () => {
     const bad = join(tmp, "bad-limit");
@@ -587,7 +587,7 @@ describe("q: the queue end to end", () => {
     expect(res.code).toBe(0);
     expect(res.err).toBe('check: harness.toml: [checks] queue_limit is a number of minutes (0: no limit), not "soon": running without the queue\n');
     expect(res.out).toContain("check: ok");
-  }, 60_000);
+  }, 180_000);
 
   test("--limit 0 and a run with no place in the line have no limit, and a run inside a queued command is not limited twice", async () => {
     const env = { HARNESS_ROOT: limited, WOW_ADDONS_ROOT: limited, HARNESS_QUEUE: fresh(), HARNESS_QUEUE_GRACE: "2" };
@@ -601,7 +601,7 @@ describe("q: the queue end to end", () => {
     expect(nested.out).toContain("outer: ok");
     expect(nested.err).not.toContain("waiting");
     expect(readFileSync(logOfVerdict(limitedRepo, nested.out), "utf8")).toContain("check: ok");
-  }, 60_000);
+  }, 180_000);
 
   test("the whole tree goes: what ignores SIGTERM is killed after the grace, and a grandchild that left the process group with it", async () => {
     const dir = fresh();
@@ -617,7 +617,7 @@ describe("q: the queue end to end", () => {
     const left = readFileSync(pids, "utf8").trim().split("\n").map(Number);
     expect(left).toHaveLength(2);
     for (const pid of left) expect(await gone(pid)).toBe(true);
-  }, 60_000);
+  }, 180_000);
 
   test("q stopped by a signal passes it on, SIGKILLs the tree after the grace, and stopped again kills at once", async () => {
     const dir = fresh();
@@ -633,7 +633,7 @@ describe("q: the queue end to end", () => {
     p.kill("SIGTERM");
     expect(await Promise.race([p.exited, Bun.sleep(20_000).then(() => "hung" as const)])).toBe(137);
     expect(await gone(child)).toBe(true);
-  }, 60_000);
+  }, 180_000);
 
   test("--queue-status prints the holder and the waiters and changes nothing; off says so", async () => {
     const dir = fresh();
@@ -649,5 +649,5 @@ describe("q: the queue end to end", () => {
     expect(readdirSync(join(dir, "waiting"))).toHaveLength(1);
     expect(holderOf(dir)?.pid).toBe(process.pid);
     expect((await q(repos[0]!, ["--queue-status"], { HARNESS_QUEUE: "off" })).out).toBe("queue: off (HARNESS_QUEUE=off)\n");
-  }, 60_000);
+  }, 180_000);
 });

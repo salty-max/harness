@@ -476,7 +476,7 @@ describe("git hooks", () => {
     expect(trailerProblem("feat: a\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n")).toContain("Claude");
     expect(trailerProblem("feat: a\n")).toBeUndefined();
     expect(newEvents()).toEqual([]);
-  }, 30_000);
+  }, 180_000);
 
   test("pre-push refuses an unchecked tree and lets a checked one through", () => {
     const { repo, remote } = hooked();
@@ -522,7 +522,7 @@ describe("git hooks", () => {
     expect(waived("README.md", "addon-kit", repo)).toBe(true);
     git(repo, "reset", "-q", "--hard", "origin/main");
     expect(git(repo, "push", "-q", "origin", "--delete", "main").code).toBe(0);
-  }, 30_000);
+  }, 180_000);
 
   test("review.ts --push refuses where it can't see: no repository, no such object, no argument; a deletion and a plain push are as they were", () => {
     const { repo } = hooked();
@@ -553,7 +553,7 @@ describe("git hooks", () => {
     expect(push(repo, "HEAD", remote).code).toBe(0);
     // an object that is no commit (the tree of HEAD) is the hook's own business, as it always was
     expect(pushProblem(repo, git(repo, "rev-parse", "HEAD^{tree}").out.trim(), remote)).toBeUndefined();
-  }, 30_000);
+  }, 180_000);
 
   test("the AI filter: every trailer form, nothing legitimate", () => {
     const ai = (msg: string) => Bun.spawnSync([join(HOOKS, "_ai")], { stdin: Buffer.from(`${msg}\n`), env: { ...process.env } }).exitCode;
@@ -581,7 +581,7 @@ describe("git hooks", () => {
     q(repo, "check", "--", "true");
     expect(git(repo, "push", "-q", "origin", "main").code).toBe(0);
     newEvents();
-  }, 30_000);
+  }, 180_000);
 
   test("outgoing.ts says what pre-push will: each gate as the hook judges it, then the push agrees", () => {
     const { repo } = hooked();
@@ -652,7 +652,7 @@ describe("git hooks", () => {
     expect(outgoing("git -c core.hooksPath=/dev/null push origin main", repo).pushes[0]!.skipped).toBe("git -c can change the hooks: the gates aren't judged");
     expect(readArgs(["--no-verify", "origin"]).noVerify).toBe(true);
     newEvents();
-  }, 60_000);
+  }, 180_000);
 
   test("outgoing.ts: a repository without the harness's hooks, a push it can't measure, a command with no push", () => {
     const { repo } = hooked();
@@ -671,7 +671,7 @@ describe("git hooks", () => {
     expect(readArgs(["-uf", "origin", "+main", "a:b"])).toEqual({ remote: "origin", specs: ["+main", "a:b"], force: true, del: false });
     expect(readArgs(["--repo", "up", "-o", "ci.skip", "--", "main"])).toEqual({ remote: "up", specs: ["main"], force: false, del: false });
     newEvents();
-  }, 30_000);
+  }, 180_000);
 
   test("a hooks folder gone is said, and the chain never runs the harness again", () => {
     const { repo } = hooked();

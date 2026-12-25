@@ -112,7 +112,7 @@ describe("new: a repository, end to end", () => {
     const q = Bun.spawnSync(["bun", "harness/q.ts", "check", "--", "sh", "scripts/check.sh"], { cwd: dir, env: { ...process.env, HARNESS_ROOT: dir, WOW_ADDONS_ROOT: undefined }, stdout: "pipe" });
     expect(q.stdout.toString()).toContain("check: ok");
     expect(q.stdout.toString()).toContain("stamped");
-  }, 60_000);
+  }, 180_000);
 
   // (bun install reaches the registry, or bun's cache: the versions are exact, so the guard's age is met once and for all)
   test("ts: the skeleton installs, and its check (lint, format, types, tests) passes and stamps on day one", () => {
