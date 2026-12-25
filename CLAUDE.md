@@ -10,6 +10,7 @@ with `bun init.ts <project>`.
 | What | Where |
 |---|---|
 | The design and the decisions | `docs/design.md` |
+| The plugin version's design (not built) | `docs/plugin.md` |
 | The config and the root finder (every tool reads it) | `config.ts` |
 | The tools | `board.ts q.ts queue.ts trees.ts hooks.ts review.ts packet.ts each.ts status.ts usage.ts session.ts events.ts shell.ts nokill.ts`, `githooks/` (`trees.ts`: what a repository's worktrees hold, and the commits no remote has, counted by content) |
 | The helpers' gate: a PreToolUse hook in the frontmatter of the reviewer and architect (`templates/agents/`) that refuses a Bash call that kills, signals or stops a process (`nokill.ts`, vendored, reading commands through `shell.ts`, the splitter `claude-hooks/ask-push.ts` shares; skipped silently in an untrusted folder, `docs/design.md` "The helpers' no-kill gate") | `nokill.ts`, `nokill.test.ts`, `shell.ts` |
