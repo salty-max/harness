@@ -33,6 +33,9 @@ A project opts in with a `harness.toml`. Nothing else is installed in it.
    workflow runs its check on a pull request, copy [ci.yml](ci.yml) to
    `.github/workflows/ci.yml` and fill its setup and check. One job. A slow
    check (end to end, Lighthouse) is a workflow run by hand before a merge.
+   Copy [pr-text.yml](pr-text.yml) beside it, unless `trailers = false`: it
+   takes Claude's credit out of a pull request's text, which a cloud session
+   cannot do itself.
 5. **`CLAUDE.md`**: what is particular to the project, and nothing the plugin
    already says at the start of each session, but for this line near its top (a
    cloud thread may get the rules only with its first command, and a session

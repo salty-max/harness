@@ -1,0 +1,42 @@
+# Takes the lines that credit Claude, or link to its session, out of a pull request's text. A cloud session cannot: the
+# platform adds them to whatever it sends. Skipped, at no cost, when the text has no such link.
+name: Pull request text
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  clean:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (contains(github.event.pull_request.body, 'https://claude.ai/code') ||
+      contains(github.event.pull_request.body, 'https://claude.com/claude-code'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PULL: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
+    steps:
+      - shell: bash # (with pipefail: a text that cannot be read is a failure, never a pass)
+        run: |
+          gh api "$PULL" --jq .body | tr -d '\r' >before.md
+          # (a line that is only the credit goes, then a rule and blank lines left at the end)
+          code=0
+          awk '
+            /^[_*]*(🤖 *)?(Generated (by|with)|Requested by) .*\[(Claude Code|project thread)\]\(https:\/\/claude\.(ai\/code|com\/claude-code)[^)]*\)[_*]*[ \t]*$/ { cut = 1; next }
+            /^[ \t]*https:\/\/claude\.ai\/code\/session_[^ \t]*[ \t]*$/ { cut = 1; next }
+            { line[++n] = $0 }
+            END {
+              while (n && line[n] ~ /^(---)?[ \t]*$/) n--
+              for (i = 1; i <= n; i++) print line[i]
+              exit cut ? 0 : 3
+            }' before.md >after.md || code=$?
+          case $code in
+          0) gh api -X PATCH "$PULL" -F body=@after.md --silent ;; # (gh pr edit wants more permissions)
+          3) echo "nothing to take out" ;;
+          *) exit "$code" ;;
+          esac
