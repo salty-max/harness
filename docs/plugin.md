@@ -42,8 +42,11 @@ check = "sh scripts/check.sh"
 ```
 
 `version = 2` is the switch. Without that line the plugin does nothing: no variable, no rule,
-no message. That is what lets it be installed on a computer whose other projects run the
-vendored harness.
+no message. A session that starts in a folder above the repositories, as a cloud thread does,
+gets the rules and the gates when one of them opts in; when none does, it is told so in the
+cloud only. That is what lets it be installed on a computer whose other projects run the
+vendored harness. From a folder that holds both kinds, the vendored `hooks.ts` is run with
+`GIT_CONFIG_COUNT=0`, or it takes the plugin's hooks folder for the project's.
 
 ## How the gates work
 

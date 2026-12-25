@@ -5,8 +5,22 @@ cat >/dev/null
 source=$(cd "$(dirname "$0")/.." && pwd) || exit 0
 . "$source/lib.sh"
 dir=${CLAUDE_PROJECT_DIR:-$PWD}
-top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || top=$dir
-opted || exit 0
+repo=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)
+top=${repo:-$dir}
+if ! opted; then
+  # A folder above the repositories, where a cloud thread starts: on when one of them opts in (each is still judged by
+  # its own file). In the cloud, finding none is said: nobody is there to notice that the gates are missing.
+  found=
+  for toml in "$dir"/*/harness.toml; do
+    top=${toml%/harness.toml}
+    [ -e "$top/.git" ] && opted && found="$found $top"
+  done
+  if [ -z "$found" ]; then
+    [ -z "$repo" ] && [ "$CLAUDE_CODE_REMOTE" = true ] && echo "The harness plugin is installed, and its gates are OFF: no repository with version = 2 in its harness.toml at $dir or in a folder of it."
+    exit 0
+  fi
+  echo "The harness holds in:$found. Run its commands from inside."
+fi
 
 # The gates run from a read-only copy named after its contents. git tells a hook manager that this is the hooks
 # folder: its install would write over the gates of every project. A copy also outlives an update of the plugin.

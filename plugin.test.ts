@@ -76,6 +76,24 @@ describe("the session start", () => {
     mkdirSync(join(repo, "sub"));
     expect(start(join(repo, "sub"))).toContain("Harness rules");
   });
+  test("finds the projects under a folder that is no repository, as a cloud thread starts", () => {
+    const above = join(base, "above");
+    for (const d of ["in", "out"]) mkdirSync(join(above, d), { recursive: true });
+    writeFileSync(join(above, "out/harness.toml"), '[project]\nname = "x"\n');
+    expect(start(above)).toBe("");
+    const cloud = exec(["sh", join(PLUGIN, "hooks/start.sh")], above, { ...clean(), CLAUDE_PROJECT_DIR: above, CLAUDE_ENV_FILE: envFile, CLAUDE_CODE_REMOTE: "true" });
+    expect(cloud.out).toContain("its gates are OFF");
+    writeFileSync(join(above, "in/harness.toml"), V2);
+    for (const d of ["in", "out"]) owner("git init -q", join(above, d));
+    expect(start(above)).toStartWith(`The harness holds in: ${above}/in. Run its commands from inside.\n# Harness rules`);
+    const at = (d: string) => ({ cwd: join(above, d) });
+    expect(claude("cd in && harness status", { cwd: above }).out).toContain("git gates: on");
+    const credit = "git commit -q --allow-empty -m x -m 'Co-Authored-By: Claude <a@b.c>'";
+    expect(claude(credit, at("in")).code).toBe(1);
+    expect(claude(credit, at("out")).code).toBe(0);
+    owner("git init -q", above); // (a workspace folder kept in git)
+    expect(start(above)).toContain("# Harness rules");
+  });
   test("adds to a git environment already there, once, in bash and zsh", () => {
     const env = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "user.name", GIT_CONFIG_VALUE_0: "Kept" };
     for (const shell of ["bash", "zsh"].filter((s) => Bun.which(s))) {
