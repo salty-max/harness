@@ -1,7 +1,7 @@
 #!/bin/sh
 # Reads a commit message: prints the lines that credit an AI (a "...-by:" or "...-with:" trailer naming one, a
 # "generated with" one, a link to its session) and exits 1 when there are any. Everything below git's scissors line is
-# the diff, not the message. A person called Claude, or a subject that speaks of an AI's API, is no credit.
+# the diff, not the message. A person called Claude, one with an address at an AI's company, or a subject that speaks of an AI's API, is no credit.
 export LC_ALL=C # (any bytes: a Latin-1 one would stop sed, and let the message through)
 ai='(anthropic|openai|chatgpt|gpt-?[0-9][[:alnum:].]*|copilot|gemini|aider|codeium|windsurf|devin ai|codex cli)'
 claude='claude([[:space:]]*([[(<,]|$)|[ -]([0-9]|(code|ai|opus|sonnet|haiku|fable)([^[:alnum:]]|$)))'
@@ -9,7 +9,7 @@ maker='((the help of|github|google|openai|anthropic|anthropic.s) )*'
 end='([[:space:]]*([].,;!()<*_`]|$)|[[:space:]]+via[[:space:]])'
 tool="(claude|openai|codex|cursor|devin|$ai)([ -](code|ai|cli|codex|opus|sonnet|haiku|fable|pro|flash|[0-9][0-9.]*))*"
 bad=$(sed '/^# -* >8 -*$/,$d' | grep -iE \
-  -e "^[[:space:]]*[[:alpha:]-]*-(by|with)[[:space:]]*:[[:space:]]*($claude|(.*[^[:alnum:]_])?($ai|cursor|codex)([^[:alnum:]_]|\$))" \
+  -e "^[[:space:]]*[[:alpha:]-]*-(by|with)[[:space:]]*:[[:space:]]*($claude|.*<noreply@anthropic|(.*[^[:alnum:]_@])?($ai|cursor|codex)([^[:alnum:]_]|\$))" \
   -e "^[^[:alnum:]]*(generated|made|written|built|created)[- ](with|by)[[:space:]]+[[*_\`]*$maker$tool$end" \
   -e '^[[:space:]]*claude-session[[:space:]]*:' \
   -e '🤖')

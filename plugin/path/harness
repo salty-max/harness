@@ -71,6 +71,7 @@ status() {
   tree=$(git rev-parse -q --verify 'HEAD^{tree}')
   if [ -n "$tree" ] && [ -f "$(stamps)/check-$tree" ]; then echo "HEAD: checked"; else echo "HEAD: no passing check, a push of it is refused"; fi
   own=$(own_hooks)
+  named_hooks && [ ! -d "$own" ] && echo "the project's own hooks do NOT run here: harness.toml names $(cfg hooks), which is not there"
   for n in reference-transaction post-index-change; do
     [ -x "$own/$n" ] && echo "the project's own $n hook does NOT run here: the plugin does not forward it"
   done

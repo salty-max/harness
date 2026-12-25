@@ -23,13 +23,13 @@ while read -r _ local_oid remote_ref remote_oid; do
   had=
   git cat-file -e "$remote_oid^{commit}" 2>/dev/null && had=$remote_oid
   for c in $(git rev-list "$local_oid" --not $had --remotes); do
-    git log -1 --format=%B "$c" | "$here/_ai" >/dev/null && continue
-    echo "harness: push refused, this commit credits an AI: $(git log -1 --format='%h %s' "$c")" >&2
+    git log -1 --format='%B%nMade-by: %an <%ae>%nMade-by: %cn <%ce>' "$c" | "$here/_ai" >/dev/null && continue
+    echo "harness: push refused, this commit credits an AI, in its message or as its author or committer: $(git log -1 --format='%h %s' "$c")" >&2
     bad=1
   done
 done <"$input"
 if [ "$bad" = 1 ]; then
-  echo "Reword a refused commit; for a missing check run \`harness check\` on exactly what the commit holds. Then push again. Commits older than the harness here are not yours to reword: tell the owner." >&2
+  echo "Reword a refused commit, or give it its owner (git commit --amend --reset-author, in a rebase for an older one); for a missing check run \`harness check\` on exactly what the commit holds. Then push again. Commits older than the harness here are not yours to reword: tell the owner." >&2
   exit 1
 fi
 "$here/_chain" pre-push "$@" <"$input"

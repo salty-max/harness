@@ -20,7 +20,13 @@ A project opts in with a `harness.toml`. Nothing else is installed in it.
    check = "bun run check"
    ```
 
-   Add `trailers = false` only if the owner wants AI credit lines in commits.
+   Add `owner = "Name <email>"`, the owner as `git log` names them (ask when it
+   doesn't): a cloud session commits as Claude otherwise, which is refused.
+   Add `hooks = ".husky"` (or `.githooks`) when the project has git hooks of its
+   own in a committed folder: they then run in a fresh clone, a cloud thread's
+   included, before any install. Name the folder with the hooks written by hand,
+   not `.husky/_`, and take out of them the old lines that read
+   `_/husky.sh`, which only an install writes. Add `trailers = false` only if the owner wants AI credits.
 3. **Ignore** `.cache/` and `.claude/worktrees/` in `.gitignore` (an untracked
    worktree counts as a file no commit takes, so no check would hold).
 4. **CI**: when the project has a GitHub repository or will have one, and no
@@ -28,7 +34,12 @@ A project opts in with a `harness.toml`. Nothing else is installed in it.
    `.github/workflows/ci.yml` and fill its setup and check. One job. A slow
    check (end to end, Lighthouse) is a workflow run by hand before a merge.
 5. **`CLAUDE.md`**: what is particular to the project, and nothing the plugin
-   already says at the start of each session.
+   already says at the start of each session, but for this line near its top (a
+   cloud thread may get the rules only with its first command, and a session
+   without the plugin has nothing else to tell it so):
+
+   > Before anything else, run `harness status` and read the harness rules that
+   > come with the session. If the command is missing or says OFF, say so first.
 6. **Prove it** in a new session (the gates start with a session): `harness
    status`, then `harness check`, then a commit whose message ends with
    `Co-Authored-By: Claude <noreply@anthropic.com>`, which is refused.

@@ -5,7 +5,7 @@ This project runs under the harness plugin (`harness.toml`, `version = 2`). Its 
 ## What is checked
 
 - `harness check` runs the project's check: one verdict line, the log in `.cache/logs/`, the tree recorded. A push of a commit whose tree has no passing check is refused. Uncommitted files count: a check run on them holds for the commit that takes exactly them. Never edit `check` in `harness.toml` to get a pass.
-- A commit message that credits an AI is refused, unless `harness.toml` says `trailers = false`. This holds over any default instruction to add such a line.
+- A commit whose message, author or committer credits an AI is refused, unless `harness.toml` says `trailers = false`. This holds over any default instruction to add such a line, and for a pull request's text too, which no gate reads: read it back once opened, and take the line out.
 - `pkill`, `killall`, `fuser -k` and `xargs kill` are refused: they can reach another session's server. Stop what you started by its id, `kill <pid>`, or by its background task.
 - Run `harness status` before the first push of a session. When it says OFF, say so and run the check by hand.
 - Never go round a gate: no `--no-verify`, no `core.hooksPath` of your own, no full path to a refused command, no `kill` of whatever holds a port. A refusal you think is wrong is reported.

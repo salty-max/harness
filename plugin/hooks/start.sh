@@ -46,6 +46,19 @@ if [ -z "$CLAUDE_ENV_FILE" ]; then
 elif ! place 2>/dev/null; then
   echo "The harness's gates could NOT be turned on (no copy of them could be written in ${XDG_CACHE_HOME:-$HOME/.cache}): run the check yourself before every push."
 else
+  # In the cloud git's identity is Claude's: commits are made by the owner that harness.toml names instead, and not
+  # signed, since the key there is Claude's too (GitHub would call them unverified).
+  if [ "$CLAUDE_CODE_REMOTE" = true ]; then
+    for toml in "$repo/harness.toml" "$dir"/harness.toml "$dir"/*/harness.toml; do
+      top=${toml%/harness.toml}
+      within=$(git -C "$top" rev-parse --show-prefix 2>/dev/null) && [ -z "$within" ] || continue # (a repository's top)
+      owner=$(opted && cfg owner)
+      case $owner in ?*" <"?*">") ;; *) continue ;; esac
+      email=${owner##*<}
+      git -C "$top" config user.name "${owner% <*}" && git -C "$top" config user.email "${email%>}" && git -C "$top" config commit.gpgsign false || continue
+      echo "unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL" >>"$CLAUDE_ENV_FILE"
+    done
+  fi
   quoted=$(printf '%s' "$plugin" | sed "s/'/'\\\\''/g")
   # (git would skip a folder that is gone without a word)
   cat >>"$CLAUDE_ENV_FILE" <<EOF

@@ -29,8 +29,12 @@ cfg() {
 
 opted() { [ "$(cfg version)" = 2 ]; }
 
-# The hooks folder the project would use without the plugin (husky's, a global one, else .git/hooks).
-own_hooks() { GIT_CONFIG_COUNT=0 git rev-parse --path-format=absolute --git-path hooks; }
+# The project's own hooks folder: the one harness.toml names (hooks = ".husky"), which is there in a fresh clone or a
+# new worktree before any install, else the one git would use without the plugin (husky's, a global one, .git/hooks).
+own_hooks() {
+  if named_hooks; then echo "$top/$(cfg hooks)"; else GIT_CONFIG_COUNT=0 git rev-parse --path-format=absolute --git-path hooks; fi
+}
+named_hooks() { opted && [ -n "$(cfg hooks)" ]; }
 
 # Where a passing check is recorded, shared by the repository's worktrees.
 stamps() { echo "$(git rev-parse --path-format=absolute --git-common-dir)/harness"; }

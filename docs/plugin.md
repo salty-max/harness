@@ -30,7 +30,7 @@ Three principles decide what is in it:
 | `path/` | What goes first in `PATH`: `harness` (`harness check`, `harness status`), and stand-ins for `pkill`, `killall`, `fuser` and the external `kill`, which refuse (`fuser` only with `-k`). Not `bin/`: claude.ai refuses a plugin that has one |
 | `env.sh`, `lib.sh` | What the session start has Claude's shell read before each command; what the hooks and the command share |
 | `agents/` | `reviewer` and `architect` |
-| `skills/` | `init` (a new project, or one to adopt) and `child` (open a task in its own session, see it through) |
+| `skills/` | `init` (a new project, or one to adopt), `child` (open a task in its own session, see it through), `pr` (from a finished change to a pull request ready to merge), `bar` (accessibility, security, privacy and the law, before a feature and before a release), `decision` (settle a choice: the doc says the new state, the decisions file the reason). The last three carry what the owner's own `CLAUDE.md` says on this computer, which a cloud thread never reads |
 | `rules.md` | The session rules, under 10,000 characters: the cap on what a hook may add |
 
 ## A project that opts in
@@ -38,6 +38,8 @@ Three principles decide what is in it:
 ```toml
 version = 2
 check = "sh scripts/check.sh"
+owner = "Ada <ada@example.org>"   # who a cloud session's commits are by
+hooks = ".husky"       # the project's own hooks, when it has a committed folder of them
 # trailers = false     # allow AI trailers in commit messages (refused by default)
 ```
 
@@ -56,8 +58,8 @@ to `CLAUDE_ENV_FILE`, the file Claude Code reads before each Bash command:
 - **git's hooks folder**, through git's own environment configuration (`GIT_CONFIG_COUNT`,
   `GIT_CONFIG_KEY_n`, `GIT_CONFIG_VALUE_n`, with `core.hooksPath` naming the plugin's
   `githooks/`). It adds to a count already set, never replaces it. Nothing is written in the
-  repository, a worktree and a fresh clone are covered with no install step, and a push made
-  by a script is judged like one Claude types.
+  repository but a cloud clone's identity, a worktree and a fresh clone are covered with no
+  install step, and a push made by a script is judged like one Claude types.
 - **`path/`**, first in `PATH`.
 
 Both run from a read-only copy in `~/.cache/harness-plugin/`, named after the sum of its
@@ -76,7 +78,9 @@ same session keeps its own hooks and is not judged.
 hook the plugin does not ship would be skipped without a word. The plugin ships every client
 hook name but `reference-transaction` and `post-index-change`, which git runs many times a
 command (`harness status` names a project's hook that is not forwarded); each does its own work, then runs the project's (its local `core.hooksPath`, husky's
-included, else `.git/hooks`) with the same arguments and input.
+included, else `.git/hooks`) with the same arguments and input. When `harness.toml` names their
+folder (`hooks`), they run from there with no install, so a fresh clone and a new worktree have
+them at once: as husky runs them from `.husky`, as git does from any other.
 
 **The check stamp.** `harness check` runs the project's check, keeps the log in
 `.cache/logs/`, prints one verdict line, and on a pass records the tree it ran on under the
@@ -101,8 +105,9 @@ refused too when Claude runs it: it names its process by id instead.
 
 These are gates against carelessness, not against intent.
 
-Two limits. A relative `core.hooksPath` that git ignores (husky's `.husky/_`) is looked up in
-the worktree at hand, so its `post-checkout` does not run on `git worktree add`. And the first
+Two limits. Without `hooks` in `harness.toml`, a relative `core.hooksPath` that git ignores
+(husky's `.husky/_`) is looked up in the worktree at hand, so its `post-checkout` does not run
+on `git worktree add`. And the first
 push to a remote with no branch judges the whole history: a project with old AI credits says
 `trailers = false`, by the owner's decision.
 
@@ -181,17 +186,23 @@ particular there:
 
 - The session starts in `/home/user`, above the repository, with no `CLAUDE_PROJECT_DIR`.
 - The rules can arrive with the result of the first command, so after the thread's first reply.
-- The project's own hooks are on only once its install has run (husky, a `prepare` script).
-- Claude is the author of the thread's commits, and the pull request's text ends with "Generated
-  by Claude Code". The gates read commit messages only.
+  The line `init` writes in `CLAUDE.md` has that first command be `harness status`.
+- Hooks that an install turns on (husky, a `prepare` script) are off in its fresh clone, unless
+  `harness.toml` names their folder.
+- git's identity is Claude's, and the commits are signed as Claude. The session start makes
+  the clone's identity the `owner` of `harness.toml`, author and committer, and leaves the
+  commits unsigned, the key being Claude's. A commit made by an AI is refused. A repository
+  that requires signed commits cannot take a thread's.
+- A pull request's text ends with "Generated by Claude Code" by default. No gate reads it: a
+  rule and the `pr` skill have it taken out.
 
 Not verified, each with the probe that settles it:
 
 - The gates after a clear: `harness status` after one.
 - Punaise in a cloud thread: one of a project whose account has Punaise's plugin or connector
   on, asked to read a card.
-- Whether GitHub's squash merge of a thread's pull request credits Claude (its commits have
-  Claude as their author, below): the message GitHub proposes on such a merge.
+- The owner as author and committer in a real cloud thread, and the project's hooks run from
+  the folder `harness.toml` names: a second thread on the dummy.
 
 ## The trial: a dummy project
 
@@ -224,5 +235,3 @@ through worktrees and pull requests, come last.
 - Does a review stay a rule, or is it recorded and checked before a push as it is today? The
   design says a rule.
 - Does the plugin ever replace the WoW family's harness? Nothing here needs it to.
-- Do the author of a cloud thread's commits and the "Generated by" line of its pull request
-  fall under the rule against AI credits?

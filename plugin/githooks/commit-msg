@@ -1,5 +1,6 @@
 #!/bin/sh
-# No AI credit in a commit message (harness.toml: trailers = false allows it), then the project's own commit-msg.
+# No AI credit in a commit, its message, author or committer (harness.toml: trailers = false allows it), then the project's
+# own commit-msg.
 here=${0%/*}
 . "$here/../lib.sh"
 top=$(git rev-parse --show-toplevel)
@@ -10,5 +11,13 @@ if opted && [ "$(cfg trailers)" != false ]; then
     echo "Take the line out and commit again." >&2
     exit 1
   }
+  for who in AUTHOR COMMITTER; do
+    ident=$(git var "GIT_${who}_IDENT" | sed 's/>.*/>/')
+    echo "Made-by: $ident" | "$here/_ai" >/dev/null && continue
+    echo "harness: commit refused, an AI is its $(echo $who | tr A-Z a-z): $ident" >&2
+    owner=$(cfg owner)
+    echo "Set git's user.name and user.email in this clone to ${owner:-the owner, as git log names them}, then commit again (an amend takes --reset-author)." >&2
+    exit 1
+  done
 fi
 exec "$here/_chain" commit-msg "$@"

@@ -2,10 +2,20 @@
 # _chain <hook> [args]: the project's own hook of that name, with the same arguments and input. None is no failure.
 here=$(cd "${0%/*}" && pwd -P)
 . "$here/../lib.sh"
+top=$(git rev-parse --show-toplevel 2>/dev/null)
 hook=$1
 shift
 dir=$(own_hooks) || exit 0
-[ -f "$dir/$hook" ] && [ -x "$dir/$hook" ] || exit 0
+[ -f "$dir/$hook" ] || exit 0
 # (this folder, or another version of it, configured by hand: it would run forever)
 [ -f "$dir/_chain" ] && [ -f "$dir/../env.sh" ] && exit 0
+if named_hooks && [ "${dir##*/}" = .husky ]; then
+  # (what husky's own script does: its settings, the project's tools in PATH, sh -e)
+  init=${XDG_CONFIG_HOME:-$HOME/.config}/husky/init.sh
+  [ -f "$init" ] && . "$init"
+  [ "$HUSKY" = 0 ] && exit 0
+  export PATH="$top/node_modules/.bin:$PATH"
+  exec sh -e "$dir/$hook" "$@"
+fi
+[ -x "$dir/$hook" ] || exit 0
 exec "$dir/$hook" "$@"
