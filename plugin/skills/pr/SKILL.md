@@ -28,8 +28,12 @@ The owner merges it, never you.
    the workflow is missing or red, report it.
 6. **See CI's verdict.** Red is yours to fix: read the log, reproduce it, push
    the fix. Never rerun a failure hoping it passes, and never weaken a check.
-7. **Report** the link, CI's verdict, and what is left for the owner. Its card
-   waits in review: the session that leads moves it to done once merged.
+7. **Bring the card up to date**, when there is one on a Punaise board: link the
+   pull request, tick each criterion with its evidence (the test's name, the
+   commit's link), tick the checklist, post the handoff, and once CI is green
+   move it to review. It stays there: the session that leads moves it to done
+   once the pull request is merged.
+8. **Report** the link, CI's verdict, and what is left for the owner.
 
 A pull request with a picture to show (a page, a screen) carries one, before
 and after when it changes something that was there.

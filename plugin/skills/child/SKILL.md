@@ -23,9 +23,10 @@ The child starts cold. Give it, in one message:
   to claim it, move it, tick its criteria with evidence and post its handoff;
 - where to work: a branch of its own, in a worktree whenever another session
   may write meanwhile;
-- the end: commit, `harness check`, no push, then a report of what is
-  committed (repository, branch, range), what was not verified, and each
-  question with its options and a recommendation. It asks the owner nothing.
+- the end: commit, `harness check`, no push (a thread of a Claude Project pushes
+  its branch and opens its pull request), then a report of what is committed
+  (repository, branch, range), what was not verified, and each question with
+  its options and a recommendation. It asks the owner nothing.
 
 ## Opening it
 
