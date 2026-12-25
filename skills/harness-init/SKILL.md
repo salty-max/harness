@@ -1,6 +1,6 @@
 ---
 name: harness-init
-description: Start a new project from its pitch, or put the harness into a repository that lacks it. Use it, without being asked to, when the user describes or pitches a project to build (what it is, its stack, its platforms, its game) in an empty folder, a folder with no harness.toml above it, or a git repository with no harness.toml; run its pitch flow then (a local repository with git, a stack skeleton with one test and a passing check, the light harness, a CLAUDE.md written for the project, a README, docs/decisions.md, a first local commit, GitHub only on the user's go, then the session as the project's dispatch). Use it too when the user asks for the harness, its hooks, the light or full profile, the board or the review gates in a repository or a folder of repositories that lacks them, in the WoW family or outside it. Not for work inside a project that already has a harness.toml: that project's own CLAUDE.md governs.
+description: Start a new project from its pitch, or put the harness into a repository that lacks it. Use it, without being asked to, when the user describes or pitches a project to build (what it is, its stack, its platforms, its game) in an empty folder, a folder with no harness.toml above it, or a git repository with no harness.toml; run its pitch flow then (a local repository with git, a stack skeleton with one test and a passing check, the light harness, a CLAUDE.md written for the project, a README, docs/decisions.md, a first local commit, GitHub only on the user's go, its Punaise board when the session has Punaise's tools, then the session as the project's dispatch). Use it too when the user asks for the harness, its hooks, the light or full profile, the board or the review gates in a repository or a folder of repositories that lacks them, in the WoW family or outside it. Not for work inside a project that already has a harness.toml: that project's own CLAUDE.md governs.
 ---
 
 # The harness in a project
@@ -97,8 +97,6 @@ pull requests) says so in `harness.toml`:
 lock = false        # nothing is shared to queue for: the board is a list
 [session]
 worktrees = true    # session.ts and the child skill open every child in one
-decisions = "opener"  # only if the user takes every decision in the dispatch session:
-                      # a child asks them nothing, it sends each question and go to its opener
 [checks]
 queue = true        # optional: one check at a time on the machine, the others wait
 # queue_limit = 30  # minutes a queued run may take before q stops it (0: none); `q.ts --limit <min>` for one run
@@ -109,8 +107,10 @@ queue = true        # optional: one check at a time on the machine, the others w
 ```
 
 and renders its Harness block again (`bun init.ts <project> --section-only`):
-the lock's words go, the worktree rules come, and with `decisions = "opener"`
-the questions and the go are the opener's. `doctor.ts` names a block that no
+the lock's words go and the worktree rules come. In either profile a child asks
+the user nothing: it sends each question and go to its opener, which leads
+(`[session] decisions = "opener"`, the default; `"child"` has the user answer
+each child in its own session). `doctor.ts` names a block that no
 longer matches the config. Install the hooks from the main checkout only
 (`hooks.ts install .` refuses a worktree: `core.hooksPath` is the
 repository's, every worktree's, and what it writes is the absolute path of the
@@ -137,6 +137,11 @@ and a check that isn't `bun run check` needs `git config harness.check`.
 
 ## 4. Commit
 
+- First, with Punaise's tools in the session and no workspace named in the
+  project's `CLAUDE.md`, offer it a board in one question (« The Punaise
+  board » below). On a yes, write the « Punaise board » section of its
+  `CLAUDE.md` (`project-claude.md` has it), outside the Harness block: without
+  it no later session knows the board is there.
 - Read the whole diff. The project's own `.claude/settings.json` keys and
   `CLAUDE.md` text must be intact: the project's own rules go above or below
   the Harness block, never inside it.
@@ -178,8 +183,10 @@ skeleton, the harness); the session writes what must be the project's own
    - the stack, when the pitch implies none, or one with no stack folder yet
      (« Other »: the session writes that skeleton by the stack contract below);
    - private or public, when the pitch builds on someone else's work or is
-     unclear about it: « Private, never published (Recommended) » first.
-   A pitch that settles all three gets no question. In a child of a project
+     unclear about it: « Private, never published (Recommended) » first;
+   - the board, when Punaise's tools are there and no workspace is the
+     project's (« The Punaise board », its first two points, read first).
+   A pitch that settles them all gets no question. In a child of a project
    whose decisions are the opener's, the questions go to the opener and the
    child stops.
 3. **Lay it**, a dry run first:
@@ -200,6 +207,8 @@ skeleton, the harness); the session writes what must be the project's own
    - `README.md`: what it is, the commands, the folder map;
    - `docs/decisions.md`: the rulings, the first ones being what the pitch and
      the answers settled;
+   - the « Punaise board » section of `CLAUDE.md`, when the project has a
+     workspace (`project-claude.md` has it);
    - `.gitignore` lines the rules name (a source folder that never enters the
      repository).
    For ts, `bun run format` (Markdown is in `.prettierignore`: prose keeps its
@@ -223,10 +232,16 @@ skeleton, the harness); the session writes what must be the project's own
    now (Recommended) » first, then « Create the private repository and push
    main ». Only on that answer: `gh repo create <name> --private --source .
    --remote origin`, then `git push -u origin main` (by name). The pre-push
-   hook wants the stamp from step 7.
-9. **Become the project's dispatch**, without being asked, when the project
+   hook wants the stamp from step 7. With a Punaise workspace, ask the user to
+   name the new repository in its settings on the web (no tool does): Punaise's
+   `pickup` finds a session's workspace by it.
+9. **Fill the board**, when the project has a workspace: « The Punaise
+   board », from its third point.
+10. **Become the project's dispatch**, without being asked, when the project
    is the session's own folder: the session that set it up knows its pitch and
-   its rulings, so it is the opener of everything after. Follow the `child`
+   its rulings, so it leads everything after: it opens and briefs the
+   children, answers them, works from the board, and is the one session the
+   user talks to. Follow the `child`
    skill's « `/child` alone: the dispatch »: say in a line that this session
    is the dispatch now, and from then on every new task the user asks here is
    opened as a child. The project's CLAUDE.md carries the same rule (« The
@@ -239,6 +254,55 @@ skeleton, the harness); the session writes what must be the project's own
    children would open in the wrong place: say instead that the project's
    dispatch is the first session the user opens in `~/code/<name>`, and that
    `/child` there makes it one.
+
+### The Punaise board
+
+Punaise is the owner's corkboard for projects built with agents: a card holds a
+task's whole brief, and a session picks it up through MCP with no chat. Its
+tools let the dispatch run the project's work: it plans (milestones, cards
+with acceptance criteria, dependencies, labels, columns), sees what is ready,
+and each child claims its card, ticks the criteria with evidence and posts a
+handoff the next session starts from. Their names end in `list_workspaces`,
+`create_card`, `next_card` and so on, under a server whose name holds
+`punaise`; they may be deferred, so look with ToolSearch (`punaise`) before
+saying they aren't there. What each one does and which grant it needs is in its
+own description: read that, not a list here, because the server moves faster
+than this file.
+
+1. **No tools**: say in one line that the project can have a board once Punaise
+   is connected (<https://punaise.jellycat.fr/docs/setup>), and go on without.
+   Tools that ask for a sign-in: the user signs in through `/mcp`.
+2. **Find the workspace**: `list_workspaces`, the one whose `repository` is the
+   project's or whose name is. None: no tool creates a workspace or a grant,
+   both are the user's on the web. Ask it in step 2's call: « It's there: I
+   created the workspace <Name> and gave this client access (Recommended) »,
+   « Go on without a board ». The question says what to do first: create the
+   workspace on punaise.jellycat.fr, name its GitHub repository if it has one
+   already (else step 8 comes back to it), then in Connections, Change access,
+   tick it with every action, Create and Manage the board included (both are
+   off by default). Then `list_workspaces` again.
+3. **The columns**: a new workspace has Backlog, In progress, Review and Done
+   (or their French names). Add Ready after Backlog (`create_column`) and mark
+   it (`update_column`, `ready: true`), so what is next is a column and not a
+   guess, and mark the last one done (`done: true`): neither is marked at
+   first. A workspace that already has cards keeps its columns' names and
+   order, but still wants one marked ready and one done: with no done column a
+   finished card goes on blocking those that wait on it, and nothing refuses a
+   card whose criteria are unmet.
+4. **The plan**: the pitch's milestones in order, each named by what it ends
+   in; a few labels by area, plus « owner decides ». Then the cards of the
+   first milestone alone, since later ones change: one card per child, a brief
+   that stands without this chat, two to six acceptance criteria a session can
+   show evidence for, its milestone, its dependencies. A card that can't start
+   without a ruling carries « owner decides » and names the question. Nothing
+   the pitch doesn't hold: an idea of yours is a question, not a card. Cards
+   that can start go in Ready, the rest in Backlog.
+5. **Show it** in a few lines (the milestones, the first cards) with the
+   board's link. That is the plan the dispatch works from: the user changes it
+   on the web or in words here.
+
+A call refused for a grant: name the grant and the fix (Connections, Change
+access) once, do the rest, never a way round it.
 
 **The stack contract**, for a stack that has no folder yet: a folder
 `templates/stacks/<stack>/` in the harness repository with `stack.json`

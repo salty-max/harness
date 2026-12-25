@@ -47,13 +47,11 @@ with `bun init.ts <project>`.
   it. A new ask in the template that a project's skip should cover is the
   project's to add to its list; doctor says it as a missing ask.
 - Every switch (`[project] profile`, `[hooks]`, `[session] worktrees`, `[session] decisions`,
-  `[checks] queue`) defaults to what a plain project runs (the WoW family's
-  setup until 21 November 2026): the lock on, one shared checkout, a decision
-  asked of the user in the child, the full profile, no queue (`[checks] queue_limit`, the minutes
+  `[checks] queue`) defaults to what a plain project runs: the lock on, one shared checkout, a decision
+  asked of the user in the opener, the full profile, no queue (`[checks] queue_limit`, the minutes
   a queued run may take, is a number with the queue's own default, 30). The
-  family's own choices are its config's (`addon-kit/harness.family.toml`:
-  `decisions = "opener"` since 21 November 2026), never a default here. What a
-  new project starts with is `init.ts`'s choice, not the config's: it writes
+  family's own choices are its config's (`addon-kit/harness.family.toml`), never a
+  default here. What a new project starts with is `init.ts`'s choice, not the config's: it writes
   `profile = "light"` into a new file, and a file without the key stays full. A
   message or a line of the rules template that speaks of the lock follows
   `hooks.lock` (`{{#lock}}`/`{{^lock}}` blocks in `templates/rules-section.md`,

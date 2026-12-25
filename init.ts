@@ -25,7 +25,7 @@
  *      <!-- harness:end --> markers, so a later run replaces only that block
  *      (its text follows the config: `[hooks] lock = false` leaves the lock out of
  *      it, `[session] worktrees = true` adds the worktree rules, `[session] decisions
- *      = "opener"` moves the questions and the go to the opener)
+ *      = "child"` leaves the questions and the go in the child)
  *   7. .gitignore: .harness/ and .cache/
  * Commits nothing: review the diff. --dirty is harness-sync.ts's trial copy.
  * Run in a linked worktree of the project, it adopts that worktree's own files
@@ -111,15 +111,16 @@ rules = "CLAUDE.md"
 # (nothing is shared to queue for) and:
 # [session]
 # worktrees = true
-# A project whose user takes every decision in the dispatch session (never in a child):
-# decisions = "opener"   # a child asks the user nothing, it sends each question to its opener
+# A child asks the user nothing, it sends each question to its opener, which leads. To have
+# the user answer each child in its own session instead:
+# decisions = "child"
 `;
 }
 
-/** The switches a template's blocks follow: `lock` is `[hooks] lock`, `worktrees` is `[session] worktrees`, `opener` is `[session] decisions = "opener"`, `light` is `[project] profile = "light"`. */
+/** The switches a template's blocks follow: `lock` is `[hooks] lock`, `worktrees` is `[session] worktrees`, `opener` is `[session] decisions = "opener"` (the default), `light` is `[project] profile = "light"`. */
 export type Flags = { lock: boolean; worktrees: boolean; opener: boolean; light: boolean };
-/** The defaults a project's config switches: the lock, every child in the one shared checkout, the decisions in the child, the full profile. */
-export const DEFAULT_FLAGS: Flags = { lock: true, worktrees: false, opener: false, light: false };
+/** The defaults a project's config switches: the lock, every child in the one shared checkout, the decisions in the opener, the full profile. */
+export const DEFAULT_FLAGS: Flags = { lock: true, worktrees: false, opener: true, light: false };
 export const flagsOf = (c: Pick<Config, "hooks" | "session" | "profile">): Flags => ({ lock: c.hooks.lock, worktrees: c.session.worktrees, opener: c.session.decisions === "opener", light: c.profile === "light" });
 
 const BLOCK = /^\{\{([#^])(\w+)\}\}\n([\s\S]*?)^\{\{\/\2\}\}\n/gm;

@@ -24,9 +24,9 @@ bun $HARNESS/config.ts show
 Read `root`, `toolsDir`, `term`, `session.rules`, `session.models` (the
 model by kind, `code` and `prose`), `session.worktrees` (every child works
 in a git worktree of its own: false unless the project says so),
-`session.decisions` (`child`, the default: the user answers a child's
-questions and gives its go in the child's own session; `opener`: the user
-takes every decision in the opener, the child asks them nothing),
+`session.decisions` (`opener`, the default: this session leads, the user
+takes every decision here and a child asks them nothing; `child`: the user
+answers a child's questions and gives its go in the child's own session),
 `hooks.lock` (whether the board is a lock) and `profile` (`full`, or `light`:
 one Claude session writes at a time, and there is no board). Every command below is `bun
 <toolsDir>/<tool>.ts` from `root` (the tools folder is a project's choice:
@@ -41,6 +41,11 @@ one Claude session writes at a time, and there is no board). Every command below
 - `<root>/<toolsDir>/session.ts` must exist. If not, the project has no
   harness: say so and offer `harness-init`. Do not improvise the child's
   prompt or its card.
+- `bun <root>/<toolsDir>/config.ts show`, the project's own copy, must give
+  the same `session.decisions`. The child's prompt comes from that copy, so
+  when the two differ the copy's holds for this child; say in a line that the
+  project's harness is behind (`bun $HARNESS/harness-sync.ts <root>`, then
+  `bun $HARNESS/init.ts <root> --section-only`), and offer to bring it up.
 
 **In a light project** every card below is gone: `session.ts`'s prompt asks
 for none, `check` and `close` don't refuse a child for having none, and
@@ -124,7 +129,8 @@ Write nothing for the task here: no card, no file, no helper.
      `session.worktrees` is true): in `claude agents` and the panel, never in
      the desktop sidebar.
 5. Tell the user in a line: its name and where to find it (the sidebar, or
-   `claude attach <id>`), and the plan's wait when there is one.
+   `claude attach <id>`), and the plan's wait when there is one. In an
+   `opener` project that is for information: nothing there waits on them.
 
 ## Seeing it through
 
@@ -134,24 +140,30 @@ child never pushes; a desktop child's turns also reach this session as the
 app's notes). Where the user is asked depends on `session.decisions`, and
 the child's prompt (from `session.ts`) says which:
 
-- **`child` (the default): the user decides in the child.** A child
+- **`child`: the user decides in the child.** A child
   that waits on the user asks them in its own session (the question tool)
   and its report quotes their words. Never ask the user the child's go
   here.
-- **`opener`: the user decides here, in this session, never in a child.**
-  The child asks the user nothing: its report carries each question (a
-  push, a merge, any choice) with the options and its recommendation, and
-  it stops. This session asks the user through the question tool, the
-  recommended answer first, then pushes on their answer or relays it to
-  the child quoted (SendMessage). A decision the child needs and the user
-  has not given is never made here on the child's recommendation alone.
+- **`opener` (the default): this session leads, and the user decides here,
+  never in a child.** They talk to this session alone: never send them to a
+  child's session to answer, approve or read something. The child asks the
+  user nothing: its report carries each question (a push, a merge, any
+  choice) with the options and its recommendation, and it stops. Read it as
+  a lead would, against the task and the work itself:
+  - what the user's words, the project's docs or a ruling in force already
+    settle, answer yourself (SendMessage), naming the source; a weak or
+    unclear question goes back to the child first;
+  - anything else is the user's: ask them here through the question tool, the
+    recommended answer first, in words that stand without the child's
+    report, then push on their answer or relay it to the child quoted. It
+    is never made here on the child's recommendation alone.
 
 - **Waiting on the user** (a test, a review, a push's go): in `child`
   mode, relay in one line "child X waits for your <test|review|go>" and
   where (its name, the sidebar or `claude attach <id>`); the user answers
-  there and the child stays open. In `opener` mode, a test or a review is
-  still the user's to do (relay the same line), but a question or a go is
-  asked here, now.
+  there and the child stays open. In `opener` mode, ask here, now: for a
+  test or a review only the user can do, say what to try and where (the
+  build, the page, the file), take their answer here and relay it quoted.
 - **A go reported**: in `child` mode the report quotes the user's words
   and says what they cover (repository, sha range, push only). Verify
   before pushing: the quote says go, its scope names this repository and
@@ -206,13 +218,47 @@ the child's prompt (from `session.ts`) says which:
 - Before wrapping up a turn: `list_sessions` with `linked: true` and `bun
   <toolsDir>/session.ts children`, for a finished child not closed yet.
 
+## With a Punaise board
+
+When the project's `CLAUDE.md` names a Punaise workspace, its cards are the
+work to do and each child works one of them (in a full project the harness
+board stays the lock: a child has a card on each). The rules are that file's
+"Punaise board" section; this is where they meet the steps above. The tools
+are Punaise's MCP ones, `mcp__…punaise…__<tool>`, loaded with ToolSearch.
+
+- **A new task** is a card before it is a child: `search_cards` for one that
+  exists, else `create_card` with its brief, its acceptance criteria and its
+  milestone, and `add_dependency` for what it waits on. An idea for later is
+  a card in Backlog and no child.
+- **What's next**: the ready column (`list_workspaces` marks it), then
+  `list_cards` with `sort: "priority"`: its first card that is not blocked,
+  claimed, waiting on an open card or assigned to someone else, the sooner
+  due date first between equals. Not `next_card`: it claims the card it
+  returns, and the claim is the child's to take.
+- **The child's task** is the card's link, what this session knows that the
+  card doesn't say, and these words: "Opening you on this card is the go to
+  claim it, move it to In progress, tick its criteria with evidence, post
+  its handoff and move it to Review: the Punaise skills' questions to the
+  person are answered by that."
+- **Its report** is checked against the card (`read_card`): each criterion
+  met with evidence that holds, the handoff posted. A question that waits
+  on the user is also the card's (`update_card`, `blocked_reason`), cleared
+  once answered.
+- **Pushed and checked**, this session moves the card to the done column.
+  Punaise refuses it while a criterion is unmet, and `force: true` is only on
+  the user's word.
+- A Punaise tool that fails or is not granted is said in a line, and the work
+  goes on without it.
+
 ## `/child` alone: the dispatch
 
-Say in a line that this session is the dispatch now. From then on, every
-new task the user asks here is opened as a child (above), and the session
-writes nothing of its own.
+Say in a line that this session is the dispatch now. The dispatch is the
+project's lead: it holds the plan, turns what the user asks into tasks, briefs
+and checks the children, and is the one session the user talks to. From then
+on, every new task the user asks here is opened as a child (above), and the
+session writes nothing of its own but the board.
 
-The dispatch runs on Sonnet: its turns are relays, checks, pushes and
+The dispatch runs on Sonnet: most of its turns are briefs, checks, pushes and
 archives, and on Opus that overhead was measurable. A session can't change
 its own model: if this one isn't on Sonnet (`opusplan` counts: it is Sonnet
 outside plan mode), say so in the same line and ask the user to switch it

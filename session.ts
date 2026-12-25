@@ -145,16 +145,17 @@ export type Opener = { name?: string; socket?: string };
 
 /**
  * What a child is told when its project takes every decision in the opener
- * (`[session] decisions = "opener"`): it asks the user nothing, it sends each
+ * (`[session] decisions = "opener"`, the default): it asks the user nothing, it sends each
  * question or go to its opener with the options and its recommendation and
- * stops, and the opener asks the user, then pushes or relays the answer quoted.
+ * stops, and the opener, which leads, answers what is already settled or asks the
+ * user, then pushes or relays the answer quoted.
  * `to` is where SendMessage reaches the opener; without one the child's last
  * message carries the question instead.
  */
 export function reportToOpener(to: string, light = false): string {
   const send = to ? `Report to the session that opened you with SendMessage, ${to}: a few lines ${light ? "each time you stop (waiting on a decision, ready to push)" : "each time your card stops running (waiting on a decision or on another card, ready to push)"}, saying what is committed and what you need decided, and again once your commits are pushed: the range, CI's verdict${light ? "" : ", your card done"}.` : "No live opener could be named, so your last message of a turn carries what a report would: what is committed, what you need decided.";
-  const ask = to ? "send every question (a push, a merge, any choice) to your opener with the options and your recommendation, then stop" : "put every question (a push, a merge, any choice) in that message with the options and your recommendation, then stop";
-  return `${send} You do not push yourself, and you do not ask the user anything (this project takes every decision in the session that opened you, \`[session] decisions = "opener"\`): ${ask}. Your opener asks the user in its own session, then pushes on their answer or relays it to you quoted. A push go never covers a deploy or a release, each is its own go. Your opener checks your work and closes this session: never close it yourself, and after your last report write nothing more.`;
+  const ask = to ? "send every question (a push, a merge, a test or a review only the user can do, any choice) to your opener with the options and your recommendation, then stop" : "put every question (a push, a merge, a test or a review only the user can do, any choice) in that message with the options and your recommendation, then stop";
+  return `${send} You do not push yourself, and you do not ask the user anything (this project takes every decision in the session that opened you, \`[session] decisions = "opener"\`): ${ask}. Your opener leads: it answers what the user has already settled and names where, and for the rest it asks the user in its own session, then pushes on their answer or relays it to you quoted. A push go never covers a deploy or a release, each is its own go. Your opener checks your work and closes this session: never close it yourself, and after your last report write nothing more.`;
 }
 
 /**
@@ -204,7 +205,7 @@ export function prompt(a: Pick<Ask, "title" | "repos" | "kind" | "plan" | "task"
     ? `You work in a git worktree of your own, on a branch of your own (this ${conf.term} opens every child that way, \`[session] worktrees = true\`): commit there, never in the main checkout, and push as the ${conf.term}'s rules say. If you were not started in one, say so first. The board, its cards and the check stamps are shared by every worktree: ${toolCmd("packet")} <repo> and ${toolCmd("review")} <repo> from inside yours act on yours.`
     : undefined;
   const to = [opener?.socket && `to ${dq(`uds:${opener.socket}`)}`, opener?.name && `${opener.socket ? "(else to its name, " : "to "}${dq(opener.name)}${opener.socket ? ")" : ""}`].filter(Boolean).join(" ");
-  // (the default keeps a decision in the child; `decisions = "opener"` takes it to the opener, where the user is asked)
+  // (the default takes a decision to the opener, where the user is asked; `decisions = "child"` keeps it in the child)
   const report = conf.session.decisions === "opener" ? reportToOpener(to, light) : to
     ? `Report to the session that opened you with SendMessage, ${to}: a few lines ${light ? "each time you stop (waiting on the user, ready to push)" : "each time your card stops running (waiting on the user or on another card, ready to push)"}, saying what is committed and what is asked of whom, and again once your commits are pushed: the range, CI's verdict${light ? "" : ", your card done"}. You do not push yourself: with the user's go, report the quote and your opener pushes${light ? "" : ", then tells you to set your card done"}. A go to push is asked of the user in your own session (the question tool), never left to your opener to ask: your next report quotes their words and says what they cover (repository, range by sha, push only). A push go never covers a deploy or a release, each is its own go. Without a quoted go your opener will not push. It checks your work and closes this session: never close it yourself, and after that last report write nothing more.`
     : undefined;

@@ -89,16 +89,21 @@ How sessions work together (behaviour: no hook checks these):
   a few commands goes to a child, so the dispatch's context stays on the project and
   each child loads only what its task needs. A follow-up of a child's task goes to that
   child; a new task while a child runs joins it when related, or waits for it. The
-  dispatch answers questions itself, and relays, checks, pushes and archives; unsure
+  dispatch answers questions itself, and briefs, checks, pushes and archives; unsure
   whether a task is small, it opens a child.
 {{/light}}
 {{#opener}}
+- **The opener leads, and the user talks to it alone.** It briefs its children, answers
+  them, checks their work and reports it in its own words. It never sends the user to a
+  child's session: a test or a review only the user can do is asked in the opener, with
+  what to try and where, and the answer relayed to the child quoted.
 - **Every decision is taken in the opener, never in a child**
   (`[session] decisions = "opener"`). A child asks the user nothing: it sends each
   question (a push, a merge, any choice) to its opener with the options and its
-  recommendation, and stops. The opener asks the user through the question tool
-  (`AskUserQuestion`, or `wrap_up`'s ask), the recommended answer first and marked
-  "(Recommended)". Never a question buried in prose.
+  recommendation, and stops. The opener answers itself what the user's words, the docs
+  or a ruling in force already settle, and says which. Anything else it asks the user
+  through the question tool (`AskUserQuestion`, or `wrap_up`'s ask), the recommended
+  answer first and marked "(Recommended)". Never a question buried in prose.
 - **A go is the user's, asked in the opener.** A child never pushes and never asks
   for a go: its report says what is committed and what a push would send
   (repository, sha range, push only). The opener asks the user, then pushes on their

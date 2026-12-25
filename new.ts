@@ -170,5 +170,6 @@ Next, in ${o.dir} (nothing is committed):
   1. write the project's part of CLAUDE.md above <!-- harness:start -->, README.md and docs/decisions.md
   2. bun ${o.tools}/q.ts check -- ${stack.check}
   3. bun ${join(SRC, "doctor.ts")} ${o.dir}
-  4. git add -A && git commit -m "chore: start ${v.name}"`);
+  4. git add -A && git commit -m "chore: start ${v.name}"
+  5. the project's Punaise board, when the session has Punaise's tools (the harness-init skill, "The Punaise board")`);
 }

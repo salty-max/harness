@@ -893,9 +893,9 @@ describe("config: the switches", () => {
     expect([c.hooks.lock, c.session.worktrees]).toEqual([false, true]);
   });
 
-  test("decisions are asked of the user in the child unless the file says the opener", () => {
-    expect(loadConfig(rootWith("")).session.decisions).toBe("child");
-    expect(loadConfig(rootWith('[session]\ndecisions = "opener"\n')).session.decisions).toBe("opener");
+  test("decisions are asked of the user in the opener unless the file says the child", () => {
+    expect(loadConfig(rootWith("")).session.decisions).toBe("opener");
+    expect(loadConfig(rootWith('[session]\ndecisions = "child"\n')).session.decisions).toBe("child");
     expect(() => loadConfig(rootWith('[session]\ndecisions = "dispatch"\n'))).toThrow('[session] decisions is "child" or "opener", not "dispatch"');
     expect(() => loadConfig(rootWith("[session]\ndecisions = true\n"))).toThrow('[session] decisions is "child" or "opener", not true');
   });
@@ -979,10 +979,10 @@ describe("worktrees", () => {
     expect(toolsPath(wt)).toBe(join(wt, "tools"));
     expect(toolsPath(main)).toBe(join(main, "tools"));
     // the worktree's own file is the tree's config (a branch may change a switch); the shared one is the main's
-    writeFileSync(join(wt, "harness.toml"), '[tools]\ndir = "kit"\n[session]\ndecisions = "opener"\n');
-    expect([treeConfig(wt).session.decisions, treeConfig(wt).toolsDir]).toEqual(["opener", "kit"]);
+    writeFileSync(join(wt, "harness.toml"), '[tools]\ndir = "kit"\n[session]\ndecisions = "child"\n');
+    expect([treeConfig(wt).session.decisions, treeConfig(wt).toolsDir]).toEqual(["child", "kit"]);
     expect(toolsPath(wt)).toBe(join(wt, "kit"));
-    expect(loadConfig(wt).session.decisions).toBe("child");
+    expect(loadConfig(wt).session.decisions).toBe("opener");
     expect(treeConfig(main)).toBe(loadConfig(main));
     // a worktree without its own file reads the shared one
     rmSync(join(wt, "harness.toml"));

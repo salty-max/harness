@@ -32,8 +32,9 @@ below). What it gives a project:
   for an opener's push question
 - **status, each, usage, events, session**: every repository at a glance (its
   linked worktrees too, and what each carries), one command in each, the cost
-  of a card, the event log, sessions opened by sessions (`[session] decisions =
-  "opener"` for a project whose user decides in the dispatch, never in a child)
+  of a card, the event log, sessions opened by sessions (the opener leads
+  and the user decides there, never in a child; `[session] decisions = "child"`
+  for the other way)
 
 Design and the reasoning: `docs/design.md`. Config: `harness.toml`.
 
@@ -53,7 +54,9 @@ A new project from nothing: `bun new.ts ~/code/my-game --stack ts|c` makes the
 repository (`main`, no remote), lays a skeleton with one test and a passing
 check (`templates/stacks/`), then runs `init.ts` with that check. The
 `harness-init` skill drives it from a pitch and writes the project's CLAUDE.md,
-README and `docs/decisions.md` (`skills/harness-init/project-claude.md`).
+README and `docs/decisions.md` (`skills/harness-init/project-claude.md`), then, with
+[Punaise](https://punaise.jellycat.fr) connected, plans its first milestone on a board
+the dispatch and its children work from.
 
 A project whose own safeguards stand in for a permission ask leaves it out
 with `[asks] skip = ["Bash(git push *)", …]` in `harness.toml` (exact strings

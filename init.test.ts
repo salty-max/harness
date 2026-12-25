@@ -174,7 +174,7 @@ describe("init: the section follows the config", () => {
   });
 
   test("the defaults are the family's: the lock, no worktree rules", () => {
-    expect(DEFAULT_FLAGS).toEqual({ lock: true, worktrees: false, opener: false, light: false });
+    expect(DEFAULT_FLAGS).toEqual({ lock: true, worktrees: false, opener: true, light: false });
     const text = renderSection(conf(""));
     expect(text).toContain("- **The board is the lock.**");
     expect(text).toContain("It holds the repositories it names, and a commit by a Claude session is refused unless");
@@ -198,14 +198,17 @@ describe("init: the section follows the config", () => {
     expect(text).toContain("bun kit/board.ts add");
   });
 
-  test('decisions = "opener": no plan mode in a child, the plan comes to the opener; the default keeps plan mode', () => {
-    const opener = renderSection(conf('[session]\ndecisions = "opener"\n'));
+  test('by default the opener leads: no plan mode in a child, the plan comes to the opener; decisions = "child" keeps plan mode', () => {
+    const opener = renderSection(conf(""));
+    expect(renderSection(conf('[session]\ndecisions = "opener"\n'))).toBe(opener);
+    expect(opener).toContain("- **The opener leads, and the user talks to it alone.**");
     expect(opener).toContain("- **A plan comes to the opener, not to a child in plan mode.**");
     expect(opener).toContain("(`--plan` is refused)");
     expect(opener).toContain("default model (`set_session_model`) before it relays the answer quoted");
     expect(opener).toContain("Set it when the child starts and say the choice in one line.");
     expect(opener).not.toMatch(/once its plan is approved/);
-    const child = renderSection(conf(""));
+    const child = renderSection(conf('[session]\ndecisions = "child"\n'));
+    expect(child).not.toContain("The opener leads");
     expect(child).toContain("(a plan child once its plan is approved)");
     expect(child).not.toMatch(/A plan comes to the opener|--plan. is refused/);
   });
@@ -660,15 +663,15 @@ describe("a worktree of a one-repository project: its own files, never the main 
     const { main, wt } = oneRepo();
     const restore = unset();
     try {
-      writeFileSync(join(wt, "harness.toml"), '[tools]\ndir = "harness"\n[hooks]\nlock = false\n[session]\ndecisions = "opener"\n');
+      writeFileSync(join(wt, "harness.toml"), '[tools]\ndir = "harness"\n[hooks]\nlock = false\n[session]\ndecisions = "child"\n');
       const run = (dir: string) => Bun.spawnSync(["bun", join(import.meta.dir, "init.ts"), dir, "--section-only"], { env: bare });
       expect(run(wt).exitCode).toBe(0);
-      expect(readFileSync(join(wt, "CLAUDE.md"), "utf8")).toContain("Every decision is taken in the opener");
+      expect(readFileSync(join(wt, "CLAUDE.md"), "utf8")).toContain("Questions go through the question tool");
       // the main checkout's file is not the one written
       expect(readFileSync(join(main, "CLAUDE.md"), "utf8")).toBe("# P\n");
       expect(run(main).exitCode).toBe(0);
-      expect(readFileSync(join(main, "CLAUDE.md"), "utf8")).toContain("Questions go through the question tool");
-      expect(readFileSync(join(main, "CLAUDE.md"), "utf8")).not.toContain("Every decision is taken in the opener");
+      expect(readFileSync(join(main, "CLAUDE.md"), "utf8")).toContain("Every decision is taken in the opener");
+      expect(readFileSync(join(main, "CLAUDE.md"), "utf8")).not.toContain("Questions go through the question tool");
       const stale = (dir: string) => problems(dir).filter((l) => l.includes("Harness section"));
       expect(stale(wt)).toEqual([]);
       expect(stale(main)).toEqual([]);

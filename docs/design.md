@@ -97,7 +97,7 @@ queue = false                     # true: one `check` at a time on this machine,
 rules  = "CLAUDE.md"              # what a child reads first
 models = { code = "opusplan", prose = "opus" }
 worktrees = false                 # true: every child works in a git worktree of its own (see "Worktrees" below)
-decisions = "child"               # "opener": a child asks the user nothing, it sends each question and go to its opener
+decisions = "opener"              # the opener leads: a child asks the user nothing. "child": the user answers in the child
 
 [asks]                            # read by init.ts and doctor.ts alone (not vendored), never config.ts
 # skip = ["Bash(git push *)"]     # asks of templates/settings-asks.json this project leaves out, exact strings (see "Asks a project leaves out")
@@ -188,13 +188,17 @@ before, and so does `status` in a worktree with no main checkout to name. A conf
   Repositories box draws it, never `held` for a project whose lock is off
   (`running`), nor a lock's "on X" on its blocked cards; its Gates box says a check
   waits in the queue.
-- `[session] decisions = "opener"` is for a project whose user takes every
-  decision in the dispatch session, never in a child (hundo, Jellycat, and the
-  WoW family since 21 November 2026). `session.ts`'s
+- `[session] decisions = "opener"`, the default, makes the opener the lead: the
+  user talks to it alone and takes every decision there, never in a child
+  (`"child"` is the choice of a project whose user answers each child in its own
+  session). The user should never have to open a child to unblock it, and the
+  opener is the one session that holds the whole project. `session.ts`'s
   prompt then tells the child it asks the user nothing: each question or go (a
   push, a merge, any choice) goes to its opener with the options and its
-  recommendation, and it stops; the opener asks, then pushes on the answer or
-  relays it quoted. `--plan` is refused there (`planRefusal` in `session.ts`,
+  recommendation, and it stops; the opener answers what the user's words, the docs
+  or a ruling already settle, naming the source, and asks the user the rest, then
+  pushes on the answer or relays it quoted. A test or a review only the user can do
+  is asked there too. `--plan` is refused there (`planRefusal` in `session.ts`,
   exit 2, nothing started, `--dry-run` and `--desktop` too): leaving plan mode
   asks the user in the child's own session and nothing routes that to the
   opener, so a plan-first task is a `--kind prose` child (Opus, where the config
@@ -204,12 +208,11 @@ before, and so does `status` in a worktree with no main checkout to name. A conf
   moves a desktop child to Sonnet (`set_session_model`) before it relays the
   approval quoted; a CLI child can't be moved, so the build is a new
   `--kind code` child on the approved plan. The rules template follows the switch
-  (`{{#opener}}`/`{{^opener}}`) in four places: the bullets on questions and the go,
+  (`{{#opener}}`/`{{^opener}}`) in five places: the bullet that says the opener leads, those on questions and the go,
   the model bullet's last sentence (a plan child "once its plan is approved" is plan
   mode, so only the child-decisions rendering has it), and in the opener rendering
   one bullet of its own on the plan (it comes to the opener, no child in plan mode).
-  The `child` skill describes both modes. The default is the question tool in the
-  child, and the go asked there.
+  The `child` skill describes both modes.
 
 **The check queue** (15 November 2026, asked for by hundo: several child
 sessions in parallel worktrees each ran a heavy `check` at once, the load
@@ -610,6 +613,20 @@ template with blanks would read as one; the guide keeps the rules in one place
 and the wording the project's. The skill asks at most three questions (the
 name, the stack, private or public), only those the pitch leaves open, and
 offers GitHub last, keeping it local unless the user says otherwise.
+
+**The Punaise board.** Punaise (the owner's corkboard, reached through MCP) holds
+a project's plan as cards a session can pick up with no chat. The pitch flow
+looks for its tools, finds the project's workspace, or asks the user to create it
+on the web (no tool creates a workspace or a grant), lays the first milestone's
+cards, and writes a « Punaise board » section into the project's CLAUDE.md; the
+`child` skill says how the dispatch works from it. All of it is words in the
+skills: no tool here calls Punaise, no project's config names it, and a project
+without it works the same, because the tools must run with no network and no
+account. The section is the project's own text and not the rendered block's, since
+what only the owner can tick differs in each. The harness's own board
+(`board.ts`) is the full profile's lock between sessions, not a plan: a full
+project may have both. The dispatch picks from the ready column with `list_cards`
+rather than `next_card`, which would claim the card before its child exists.
 
 A one-repository project: root = the repository; the repo's name is
 `project.name`; the lock's unit (a card's `repos`) is that name. The name need

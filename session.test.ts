@@ -10,6 +10,18 @@ import { type Live, cleanEnv, command, idOf, lookIn, notes, openerOf, parse, pic
 useFixtureRoot();
 useBoardGuard();
 
+/** What a run says in a project whose user answers each child in its own session (`decisions = "child"`: plan mode allowed). */
+function inChildMode<T>(read: () => T, more = ""): T {
+  const dir = mkdtempSync(join(tmpdir(), "harness-child-"));
+  writeFileSync(join(dir, "harness.toml"), `[session]\ndecisions = "child"\n${more}`);
+  const restore = scopedRoot(dir);
+  try {
+    return read();
+  } finally {
+    restore();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 describe("session: its parts", () => {
   test("the title, the repositories, the kind and the task after --", () => {
@@ -60,7 +72,7 @@ describe("session: its parts", () => {
     expect(p.endsWith("end with a `result:` line.")).toBe(true);
     expect(prompt({ title: "T", repos: ["a"], kind: "prose", plan: false, task: "x" })).toContain("Another session opened this one");
     expect(prompt({ title: "T", repos: ["a"], kind: "prose", plan: false, task: "x" })).toContain("You run on Opus (");
-    expect(prompt({ title: "T", repos: ["a"], kind: "code", plan: true, task: "x" })).toContain("start in plan mode");
+    expect(inChildMode(() => prompt({ title: "T", repos: ["a"], kind: "code", plan: true, task: "x" }))).toContain("start in plan mode");
   });
 
   test("the running session's variables dropped, the working directory's pin and the config folder kept", () => {
@@ -121,9 +133,9 @@ describe("session: its parts", () => {
     const a = { title: "T", repos: ["a"], kind: "code" as const, plan: false, task: "x" };
     const both = prompt(a, { name: "kit-addon-audit", socket: "/tmp/cc-socks/56581.sock" });
     expect(both).toContain('Report to the session that opened you with SendMessage, to "uds:/tmp/cc-socks/56581.sock" (else to its name, "kit-addon-audit"): a few lines each time your card stops running');
-    expect(both).toContain("never close it yourself, and after that last report write nothing more.");
+    expect(both).toContain("never close it yourself, and after your last report write nothing more.");
     expect(both.indexOf("Report to the session")).toBeLessThan(both.indexOf("You run in the background"));
-    expect(both).toContain("quotes their words and says what they cover");
+    expect(inChildMode(() => prompt(a, { name: "kit-addon-audit" }))).toContain("quotes their words and says what they cover");
     expect(both).toContain("never covers a deploy or a release");
     expect(both).toContain("You do not push yourself");
     expect(both.indexOf("The task:")).toBeLessThan(both.indexOf("Report to the session"));
@@ -131,7 +143,8 @@ describe("session: its parts", () => {
     expect(prompt(a, { socket: "/tmp/s.sock" })).toContain('SendMessage, to "uds:/tmp/s.sock": a few lines');
     expect(prompt(a, { socket: "/tmp/s.sock" })).toContain("Another session opened this one");
     expect(prompt(a)).not.toContain("Report to the session");
-    expect(prompt(a, {})).not.toContain("Report to the session");
+    expect(prompt(a, {})).toContain("No live opener could be named");
+    expect(inChildMode(() => prompt(a, {}))).not.toMatch(/Report to the session|No live opener/);
   });
 
   test("the prompt names the project's own model, not the family's", () => {
@@ -144,8 +157,9 @@ describe("session: its parts", () => {
       expect(p).toContain("You run on sonnet. Settle your own plan");
       expect(p).not.toContain("opusplan");
       expect(p).not.toContain("You run on Opus");
-      expect(prompt({ ...a, plan: true })).toContain("You run on sonnet and start in plan mode: plan first");
-      expect(prompt({ ...a, plan: true }, undefined, true)).toContain("your opener then moves you to Sonnet for the build");
+      const models = 'models = { code = "sonnet", prose = "sonnet" }\n';
+      expect(inChildMode(() => prompt({ ...a, plan: true }), models)).toContain("You run on sonnet and start in plan mode: plan first");
+      expect(inChildMode(() => prompt({ ...a, plan: true }, undefined, true), models)).toContain("your opener then moves you to Sonnet for the build");
     } finally {
       restore();
       rmSync(dir, { recursive: true, force: true });
@@ -161,9 +175,9 @@ describe("session: its parts", () => {
     expect(code.endsWith("\n\nNarrate briefly, move your card at each stop, and end with a `result:` line.")).toBe(true);
     expect(code).not.toContain("in the background");
     expect(code).toContain('SendMessage, to "uds:/tmp/s.sock": a few lines');
-    expect(prompt({ ...a, plan: true }, undefined, true)).toContain("You start on Opus in plan mode: plan first, and write nothing (your card included) until the user approves the plan, your opener then moves you to Sonnet for the build.");
+    expect(inChildMode(() => prompt({ ...a, plan: true }, undefined, true))).toContain("You start on Opus in plan mode: plan first, and write nothing (your card included) until the user approves the plan, your opener then moves you to Sonnet for the build.");
     expect(prompt({ ...a, kind: "prose" }, undefined, true)).toContain("You run on Opus (prose, voices, translations, design).");
-    expect(prompt({ ...a, kind: "prose", plan: true }, undefined, true)).toContain("You run on Opus and start in plan mode");
+    expect(inChildMode(() => prompt({ ...a, kind: "prose", plan: true }, undefined, true))).toContain("You run on Opus and start in plan mode");
     expect(prompt({ ...a, kind: "prose" }, undefined, true)).toContain("Narrate briefly");
     expect(prompt(a)).toContain("You run in the background: narrate briefly");
   });
@@ -567,16 +581,23 @@ console.log("backgrounded · abc12345 · " + name + "\\n  claude agents         
   });
 
   test("plan mode on demand, prose on Opus", () => {
-    const plan = run(["T", "--repos", "yonder", "--kind", "code", "--plan", "--", "x"]);
-    expect(plan.code).toBe(0);
-    // (it writes no card while it plans: the user hears of the wait here)
-    expect(plan.out).toContain("it waits for your approval of its plan before it writes anything, its card too: claude attach abc12345");
-    expect(given().argv.slice(4, 8)).toEqual(["opusplan", "--permission-mode", "plan", given().argv[7]]);
+    const toml = join(root, "harness.toml");
+    const own = readFileSync(toml, "utf8");
+    writeFileSync(toml, `${own}\n[session]\ndecisions = "child"\n`);
+    try {
+      const plan = run(["T", "--repos", "yonder", "--kind", "code", "--plan", "--", "x"]);
+      expect(plan.code).toBe(0);
+      // (it writes no card while it plans: the user hears of the wait here)
+      expect(plan.out).toContain("it waits for your approval of its plan before it writes anything, its card too: claude attach abc12345");
+      expect(given().argv.slice(4, 8)).toEqual(["opusplan", "--permission-mode", "plan", given().argv[7]]);
+    } finally {
+      writeFileSync(toml, own);
+    }
     expect(run(["T", "--repos", "yonder", "--kind", "prose", "--", "x"]).code).toBe(0);
     expect(given().argv[4]).toBe("opus");
   });
 
-  test('--plan is refused where decisions = "opener", nothing started, said with what to do instead; the default still plans', () => {
+  test('--plan is refused where decisions = "opener", nothing started, said with what to do instead; "child" still plans', () => {
     const toml = join(root, "harness.toml");
     const own = readFileSync(toml, "utf8");
     writeFileSync(toml, `${own}\n[session]\ndecisions = "opener"\n`);
@@ -593,10 +614,12 @@ console.log("backgrounded · abc12345 · " + name + "\\n  claude agents         
       expect(readFileSync(events, "utf8")).toContain("\tsession\tfail\tyonder\tT: --plan refused, this project decides in the opener");
       // (without --plan the child opens as ever)
       expect(run(["T", "--repos", "yonder", "--kind", "prose", "--", "x"]).code).toBe(0);
+      // (no key is the same as "opener")
+      writeFileSync(toml, own);
+      expect(run(["T", "--repos", "yonder", "--kind", "code", "--plan", "--", "x"]).code).toBe(2);
     } finally {
       writeFileSync(toml, own);
     }
-    expect(run(["T", "--repos", "yonder", "--kind", "code", "--plan", "--", "x"]).code).toBe(0);
   });
 
   test("--dry-run prints the command and the prompt and starts nothing", () => {
@@ -723,11 +746,10 @@ describe("session: a project whose children work in worktrees", () => {
     expect(verdict({ live: idle, cards: [], repos: [{ ...clean, ahead: 2, dirty: true }], force: false, light: true }).why).toEqual(["a: 2 commits unpushed"]);
   });
 
-  test('decisions = "opener": the child asks the user nothing, sends every question and go to its opener; the default keeps them in the child', () => {
+  test('decisions = "opener": the child asks the user nothing, sends every question and go to its opener; "child" keeps them in the child', () => {
     const opener = { name: "Hundo dispatcher", socket: "/tmp/cc-socks/1.sock" };
     const ask = { title: "T", repos: ["a"], kind: "code" as const, plan: false, task: "x" };
-    // the family's way, unchanged
-    const own = prompt(ask, opener, true);
+    const own = inChildMode(() => prompt(ask, opener, true));
     expect(own).toContain("A go to push is asked of the user in your own session (the question tool), never left to your opener to ask");
     expect(own).not.toContain("decisions");
     const dir = temp();
@@ -738,8 +760,16 @@ describe("session: a project whose children work in worktrees", () => {
       const p = prompt(ask, opener, true);
       expect(p).toContain('Report to the session that opened you with SendMessage, to "uds:/tmp/cc-socks/1.sock" (else to its name, "Hundo dispatcher")');
       expect(p).toContain("you do not ask the user anything");
-      expect(p).toContain("send every question (a push, a merge, any choice) to your opener with the options and your recommendation, then stop");
-      expect(p).toContain("Your opener asks the user in its own session, then pushes on their answer or relays it to you quoted");
+      expect(p).toContain("send every question (a push, a merge, a test or a review only the user can do, any choice) to your opener with the options and your recommendation, then stop");
+      expect(p).toContain("Your opener leads: it answers what the user has already settled and names where, and for the rest it asks the user in its own session, then pushes on their answer or relays it to you quoted");
+      // (it is the default: a project that sets nothing says the same)
+      writeFileSync(join(dir, "harness.toml"), "");
+      const same = scopedRoot(dir);
+      try {
+        expect(prompt(ask, opener, true)).toBe(p);
+      } finally {
+        same();
+      }
       expect(p).toContain("A push go never covers a deploy or a release");
       expect(p).not.toContain("asked of the user in your own session");
       expect(p).not.toContain("plan's approval");
@@ -756,7 +786,7 @@ describe("session: a project whose children work in worktrees", () => {
       // no opener to send to: the question rides in its last message, it still asks nobody
       const alone = prompt(ask, undefined, true);
       expect(alone).toContain("No live opener could be named");
-      expect(alone).toContain("put every question (a push, a merge, any choice) in that message with the options and your recommendation, then stop");
+      expect(alone).toContain("put every question (a push, a merge, a test or a review only the user can do, any choice) in that message with the options and your recommendation, then stop");
       expect(alone).not.toContain("SendMessage");
     } finally {
       restore();

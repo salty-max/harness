@@ -109,6 +109,26 @@ names; leave the rest out.
 - **Text a user reads**: its voice, who speaks, the register, the punctuation
   rules, in a `docs/` file of its own once it is more than three lines.
 
+- **A Punaise workspace**: a section of its own after the rules, « Punaise
+  board », short, saying:
+  - the workspace's name, that the work is tracked there through the `punaise`
+    MCP tools, and that a session never creates a workspace or a grant. A
+    Punaise tool that fails is reported and the work goes on;
+  - one card per child, its brief whole and its acceptance criteria checkable;
+    a new task is a card first. The dispatch writes the cards, their milestones
+    and their dependencies, and starts the first ready one;
+  - the child claims its card (720 minutes), moves it to In progress, and at
+    the end ticks each criterion it met with evidence, posts the handoff and
+    moves it to Review. It asks nobody before these: opening it on the card is
+    the go;
+  - the dispatch moves a card to Done once its work is pushed and every
+    criterion has its evidence, never past an unmet one without the owner's
+    word;
+  - what only the owner can tick for this project (a play test, a live run on
+    their machine), and « owner decides » for a card that waits on a ruling,
+    taken off once it is given. The dispatch asks for both; the owner never has
+    to look for them.
+
 ## The two files beside it
 
 - `README.md`: what the project is (two sentences), how to build and check it
