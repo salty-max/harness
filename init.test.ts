@@ -341,7 +341,8 @@ describe("init: the profiles", () => {
   test("a light init writes the light toml, section and reviewer, and says no card is needed", () => {
     const dir = temp();
     Bun.spawnSync(["git", "init", "-q", dir]);
-    const p = Bun.spawnSync(["bun", join(import.meta.dir, "init.ts"), dir, "--check", "bun test", "--dirty"], { env: { ...process.env, HARNESS_ROOT: dir, WOW_ADDONS_ROOT: dir } });
+    // (as on a person's machine: under CI the hooks are not installed, and doctor says so)
+    const p = Bun.spawnSync(["bun", join(import.meta.dir, "init.ts"), dir, "--check", "bun test", "--dirty"], { env: { ...process.env, CI: "", HARNESS_ROOT: dir, WOW_ADDONS_ROOT: dir } });
     const out = p.stdout.toString();
     expect(p.exitCode).toBe(0);
     expect(out).toContain("profile light");
