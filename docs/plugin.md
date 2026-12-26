@@ -230,6 +230,11 @@ a local thread on the owner's Mac:
 - A new worktree starts with no build. Marrow's full local CI took 43 minutes there, against
   4 minutes 16 seconds in the main checkout. A project with a heavy build needs a cache its
   worktrees share before it works this way.
+- After the owner's play on both machines and their go, the coordinator merged the pull request,
+  and the card was in done within a minute, its worktree removed.
+- What the owner tests by hand must name its commit. The source archive sent to the Windows
+  computer was the day before's, and its tests passed without the change in them. The missing
+  test in the logs gave it away, and a second run on the right source settled it.
 
 Not verified, each with the probe that settles it:
 
