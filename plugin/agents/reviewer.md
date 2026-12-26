@@ -4,7 +4,7 @@ description: "Reviews a change against the project's rules before its commit, wi
 tools: Read, Grep, Glob, Bash
 disallowedTools: Edit, Write, NotebookEdit
 model: opus
-effort: high
+effort: medium
 maxTurns: 60
 ---
 

@@ -204,12 +204,10 @@ describe("init: the section follows the config", () => {
     expect(opener).toContain("- **The opener leads, and the user talks to it alone.**");
     expect(opener).toContain("- **A plan comes to the opener, not to a child in plan mode.**");
     expect(opener).toContain("(`--plan` is refused)");
-    expect(opener).toContain("default model (`set_session_model`) before it relays the answer quoted");
-    expect(opener).toContain("Set it when the child starts and say the choice in one line.");
-    expect(opener).not.toMatch(/once its plan is approved/);
+    expect(opener).toContain("user and relays the answer quoted, and the child builds.");
+    expect(opener).toContain("- **Every session and helper runs on Opus at medium effort**");
     const child = renderSection(conf('[session]\ndecisions = "child"\n'));
     expect(child).not.toContain("The opener leads");
-    expect(child).toContain("(a plan child once its plan is approved)");
     expect(child).not.toMatch(/A plan comes to the opener|--plan. is refused/);
   });
 
@@ -306,7 +304,7 @@ describe("init: the profiles", () => {
     // (the lock and worktrees switches say nothing in the light section: doctor names them instead)
     expect(renderSection(conf('[project]\nprofile = "light"\n[hooks]\nlock = true\n[session]\nworktrees = true\n'))).toBe(text);
     const opener = renderSection(conf('[project]\nprofile = "light"\n[session]\ndecisions = "opener"\n'));
-    expect(opener).toContain("whose task says: write your plan,\n  send it to your opener and stop.");
+    expect(opener).toContain("whose task says: write your plan, send it to your opener\n  and stop.");
     expect(opener).not.toMatch(/(?<!no )card\b/);
   });
 

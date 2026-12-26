@@ -4,7 +4,7 @@ description: "A second opinion from Opus before a plan locks, when the same erro
 tools: Read, Grep, Glob, Bash, WebFetch, WebSearch
 disallowedTools: Edit, Write, NotebookEdit
 model: opus
-effort: high
+effort: medium
 hooks:
   PreToolUse:
     - matcher: Bash

@@ -1,6 +1,6 @@
 {
   "name": "harness",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "Git gates for Claude's shell, one check command, session rules, a reviewer and an architect. Does nothing in a project whose harness.toml does not say version = 2.",
   "author": { "name": "salty-max" },
   "repository": "https://github.com/jellycat-io/harness",

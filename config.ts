@@ -223,7 +223,7 @@ export function parseConfig(root: string, raw: Table): Config {
     checks: { queue: flag(checks.queue, false, "[checks] queue"), queueLimit: minutes(checks.queue_limit, "[checks] queue_limit") },
     session: {
       rules: str(session.rules) ?? str(defaults.rules) ?? "CLAUDE.md",
-      models: { code: str(models.code) ?? "opusplan", prose: str(models.prose) ?? "opus" },
+      models: { code: str(models.code) ?? "opus", prose: str(models.prose) ?? "opus" },
       worktrees: flag(session.worktrees, false, "[session] worktrees"),
       decisions: word(session.decisions, ["child", "opener"], "opener", "[session] decisions"),
     },

@@ -10,20 +10,20 @@
  *             first its repo
  *   kind      code (and mechanical work) or prose (voices, translations,
  *             design): the model of each is the project's `[session] models`
- *             (the family's: code opusplan, prose opus). opusplan
- *             is Opus in plan mode and Sonnet otherwise: without --plan the
- *             session settles its own plan, the architect helper (Opus)
+ *             (Opus for both by default; opusplan, where a project sets it,
+ *             is Opus in plan mode and Sonnet otherwise). Without --plan the
+ *             session settles its own plan, the architect helper
  *             looking before it locks, and never stops for the user's
  *             approval of it
  *   plan      the opener's call, never a question for the user: start the
  *             session in plan mode when its task needs a design settled
- *             first. It plans on Opus and writes nothing, its card
+ *             first. It plans and writes nothing, its card
  *             included, until the user approves the plan (leaving plan mode
  *             always asks): one stop, so only when the design is worth it.
  *             No card shows that wait: the output says it, for the opener
  *             to tell the user. Refused where `[session] decisions =
  *             "opener"`: leaving plan mode asks in the child and nothing
- *             routes that to the opener, so a plan there is an Opus child
+ *             routes that to the opener, so a plan there is a child
  *             without --plan that sends its plan to the opener (planRefusal)
  *   dry-run   print the command and the prompt, start nothing
  *   desktop   the prompt alone, for a desktop child: the opener hands it to
@@ -88,7 +88,7 @@ import { logEvent } from "./events";
 import { type Decisions, linkedWorktree, loadConfig, projectPath, projectRoot, repoDir, repoNames, toolCmd, workDir } from "./config";
 import { unpushed } from "./trees";
 
-export const KINDS = { code: "opusplan", prose: "opus" } as const;
+export const KINDS = { code: "opus", prose: "opus" } as const;
 export type Kind = keyof typeof KINDS;
 
 export type Ask = { title: string; repos: string[]; kind: Kind; plan: boolean; dryRun: boolean; desktop: boolean; opener?: string; task: string };
@@ -161,14 +161,13 @@ export function reportToOpener(to: string, light = false): string {
 /**
  * Why `--plan` is refused, or undefined. Where `[session] decisions = "opener"` the user decides in the opener, and leaving
  * plan mode asks in the child's own session with nothing to route it to the opener (21 November 2026: "Plan comes here"),
- * so no child there starts in plan mode. The opener opens a --kind prose child (Opus) without --plan whose task says to take
- * its card, write its plan, set the card waiting-review, send the plan to the opener and stop; the opener asks the user and,
- * for a code task, moves a desktop child to Sonnet before it relays the approval quoted (a CLI child can't be moved: the build
- * is a new --kind code child on the approved plan).
+ * so no child there starts in plan mode. The opener opens a child without --plan whose task says to take its card, write its
+ * plan, set the card waiting-review, send the plan to the opener and stop; the opener asks the user and relays the approval
+ * quoted, and the child builds.
  */
 export const planRefusal = (plan: boolean, decisions: Decisions, light = false): string | undefined =>
   plan && decisions === "opener"
-    ? `--plan: this project takes every decision in the opener (\`[session] decisions = "opener"\`), and leaving plan mode asks the user in the child's own session, where nothing routes it to the opener. Open a plan child instead (--kind prose, which is Opus where the config maps it; no --plan) whose task says: ${light ? "write your plan" : "take your card, write your plan, set the card waiting-review"}, send the plan to your opener and stop. The opener asks the user and, for a code task, moves a desktop child to Sonnet (set_session_model) before it relays the approval quoted; a CLI child can't be moved, so the build is a new --kind code child on the approved plan. Nothing started`
+    ? `--plan: this project takes every decision in the opener (\`[session] decisions = "opener"\`), and leaving plan mode asks the user in the child's own session, where nothing routes it to the opener. Open a plan child instead (no --plan) whose task says: ${light ? "write your plan" : "take your card, write your plan, set the card waiting-review"}, send the plan to your opener and stop. The opener asks the user and relays the approval quoted, and the child builds. Nothing started`
     : undefined;
 
 /** The new session's first words: the maps, its card (none in the light profile), its model, the task, how it ends. */
@@ -235,7 +234,7 @@ const isRepository = (dir: string) => existsSync(join(dir, ".git"));
  */
 export function command(a: Pick<Ask, "title" | "kind" | "plan">, at = new Date()): string[] {
   const conf = loadConfig();
-  return ["claude", "--bg", "-n", a.title, "--model", conf.session.models[a.kind], ...(a.plan ? ["--permission-mode", "plan"] : []), ...(conf.session.worktrees && isRepository(conf.root) ? ["--worktree", worktreeName(a.title, at)] : [])];
+  return ["claude", "--bg", "-n", a.title, "--model", conf.session.models[a.kind], "--effort", "medium", ...(a.plan ? ["--permission-mode", "plan"] : []), ...(conf.session.worktrees && isRepository(conf.root) ? ["--worktree", worktreeName(a.title, at)] : [])];
 }
 
 const KEEP = new Set(["CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR", "CLAUDE_CONFIG_DIR"]);

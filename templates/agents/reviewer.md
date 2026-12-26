@@ -4,7 +4,7 @@ description: "Reviews one repository's change against this project's rules befor
 tools: Read, Grep, Glob, Bash
 disallowedTools: Edit, Write, NotebookEdit
 model: opus
-effort: high
+effort: medium
 maxTurns: 60
 hooks:
   PreToolUse:

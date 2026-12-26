@@ -95,7 +95,7 @@ queue = false                     # true: one `check` at a time on this machine,
 
 [session]                         # session.ts
 rules  = "CLAUDE.md"              # what a child reads first
-models = { code = "opusplan", prose = "opus" }
+models = { code = "opus", prose = "opus" }   # the default: everything on Opus, at medium effort
 worktrees = false                 # true: every child works in a git worktree of its own (see "Worktrees" below)
 decisions = "opener"              # the opener leads: a child asks the user nothing. "child": the user answers in the child
 
@@ -201,16 +201,11 @@ before, and so does `status` in a worktree with no main checkout to name. A conf
   is asked there too. `--plan` is refused there (`planRefusal` in `session.ts`,
   exit 2, nothing started, `--dry-run` and `--desktop` too): leaving plan mode
   asks the user in the child's own session and nothing routes that to the
-  opener, so a plan-first task is a `--kind prose` child (Opus, where the config
-  maps it so) without `--plan` that takes its card, writes its plan, sets the card
-  `waiting-review` and sends the plan to its opener, which asks the user ("Plan
-  comes here", the user's answer of 21 November 2026) and, for a code task,
-  moves a desktop child to Sonnet (`set_session_model`) before it relays the
-  approval quoted; a CLI child can't be moved, so the build is a new
-  `--kind code` child on the approved plan. The rules template follows the switch
-  (`{{#opener}}`/`{{^opener}}`) in five places: the bullet that says the opener leads, those on questions and the go,
-  the model bullet's last sentence (a plan child "once its plan is approved" is plan
-  mode, so only the child-decisions rendering has it), and in the opener rendering
+  opener, so a plan-first task is a child without `--plan` that takes its card,
+  writes its plan, sets the card `waiting-review` and sends the plan to its
+  opener, which asks the user and relays the approval quoted; the child then
+  builds. The rules template follows the switch
+  (`{{#opener}}`/`{{^opener}}`) in four places: the bullet that says the opener leads, those on questions and the go, and in the opener rendering
   one bullet of its own on the plan (it comes to the opener, no child in plan mode).
   The `child` skill describes both modes.
 

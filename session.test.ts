@@ -50,9 +50,9 @@ describe("session: its parts", () => {
   });
 
   test("the model by kind, plan mode on demand", () => {
-    expect(command({ title: "T", kind: "code", plan: false })).toEqual(["claude", "--bg", "-n", "T", "--model", "opusplan"]);
-    expect(command({ title: "T", kind: "prose", plan: false })).toEqual(["claude", "--bg", "-n", "T", "--model", "opus"]);
-    expect(command({ title: "T", kind: "code", plan: true })).toEqual(["claude", "--bg", "-n", "T", "--model", "opusplan", "--permission-mode", "plan"]);
+    expect(command({ title: "T", kind: "code", plan: false })).toEqual(["claude", "--bg", "-n", "T", "--model", "opus", "--effort", "medium"]);
+    expect(command({ title: "T", kind: "prose", plan: false })).toEqual(["claude", "--bg", "-n", "T", "--model", "opus", "--effort", "medium"]);
+    expect(command({ title: "T", kind: "code", plan: true })).toEqual(["claude", "--bg", "-n", "T", "--model", "opus", "--effort", "medium", "--permission-mode", "plan"]);
   });
 
   test("the prompt: the maps, the card, the model, the task, in that order", () => {
@@ -62,13 +62,13 @@ describe("session: its parts", () => {
     expect(p).toContain("bun addon-kit/board.ts add yonder \"The \\\"Duskwood\\\" riddles\" --repos yonder,wow-data --status running");
     expect(p).toContain("(yonder, wow-data)");
     expect(p).toContain("not the opener's");
-    expect(p).toContain("opusplan: Sonnet, and Opus in plan mode");
+    expect(p).toContain("You run on opus. Settle your own plan");
     // (without --plan, nothing waits on the user: the architect is its Opus)
     expect(p).toContain("without stopping for the user's approval");
     expect(p).toContain("architect helper");
     expect(at("CLAUDE.md")).toBeLessThan(at("board.ts add"));
-    expect(at("board.ts add")).toBeLessThan(at("opusplan"));
-    expect(at("opusplan")).toBeLessThan(at("Five riddles."));
+    expect(at("board.ts add")).toBeLessThan(at("You run on opus."));
+    expect(at("You run on opus.")).toBeLessThan(at("Five riddles."));
     expect(p.endsWith("end with a `result:` line.")).toBe(true);
     expect(prompt({ title: "T", repos: ["a"], kind: "prose", plan: false, task: "x" })).toContain("Another session opened this one");
     expect(prompt({ title: "T", repos: ["a"], kind: "prose", plan: false, task: "x" })).toContain("You run on Opus (");
@@ -167,16 +167,25 @@ describe("session: its parts", () => {
     }
   });
 
+  test("a project that sets opusplan keeps its words: Sonnet to work, Opus to plan", () => {
+    const a = { title: "T", repos: ["a"], kind: "code" as const, plan: false, task: "x" };
+    const models = 'models = { code = "opusplan", prose = "opus" }\n';
+    expect(inChildMode(() => command(a), models)).toEqual(["claude", "--bg", "-n", "T", "--model", "opusplan", "--effort", "medium"]);
+    expect(inChildMode(() => prompt(a), models)).toContain("opusplan: Sonnet, and Opus in plan mode");
+    expect(inChildMode(() => prompt(a, undefined, true), models)).toContain("You run on Sonnet. Settle your own plan");
+    expect(inChildMode(() => prompt({ ...a, plan: true }, undefined, true), models)).toContain("your opener then moves you to Sonnet for the build");
+  });
+
   test("the prompt for a desktop child: Sonnet or Opus lines, no background paragraph", () => {
     const a = { title: "T", repos: ["a"], kind: "code" as const, plan: false, task: "x" };
     const code = prompt(a, { socket: "/tmp/s.sock" }, true);
-    expect(code).toContain("You run on Sonnet. Settle your own plan without stopping for the user's approval of it");
+    expect(code).toContain("You run on Opus. Settle your own plan without stopping for the user's approval of it");
     expect(code).toContain("architect helper");
     expect(code).not.toContain("opusplan");
     expect(code.endsWith("\n\nNarrate briefly, move your card at each stop, and end with a `result:` line.")).toBe(true);
     expect(code).not.toContain("in the background");
     expect(code).toContain('SendMessage, to "uds:/tmp/s.sock": a few lines');
-    expect(inChildMode(() => prompt({ ...a, plan: true }, undefined, true))).toContain("You start on Opus in plan mode: plan first, and write nothing (your card included) until the user approves the plan, your opener then moves you to Sonnet for the build.");
+    expect(inChildMode(() => prompt({ ...a, plan: true }, undefined, true))).toContain("You run on Opus and start in plan mode: plan first, and write nothing (your card included) until the user approves the plan.");
     expect(prompt({ ...a, kind: "prose" }, undefined, true)).toContain("You run on Opus (prose, voices, translations, design).");
     expect(inChildMode(() => prompt({ ...a, kind: "prose", plan: true }, undefined, true))).toContain("You run on Opus and start in plan mode");
     expect(prompt({ ...a, kind: "prose" }, undefined, true)).toContain("Narrate briefly");
@@ -321,22 +330,22 @@ console.log("backgrounded · abc12345 · " + name + "\\n  claude agents         
     const r = run(["Eight riddles", "--repos", "yonder", "--kind", "code", "--", "Write eight riddles."]);
     expect(r.code).toBe(0);
     const g = given();
-    expect(g.argv.slice(0, 6)).toEqual(["--bg", "-n", "Eight riddles", "--model", "opusplan", g.argv[5]]);
-    expect(g.argv).toHaveLength(6);
-    expect(g.argv[5]).toContain('The session "kit-addon-audit" opened this one');
-    expect(g.argv[5]).toContain("Write eight riddles.");
-    expect(g.argv[5]).toContain('Report to the session that opened you with SendMessage, to "uds:/tmp/cc-socks/56581.sock" (else to its name, "kit-addon-audit")');
+    expect(g.argv.slice(0, 8)).toEqual(["--bg", "-n", "Eight riddles", "--model", "opus", "--effort", "medium", g.argv[7]]);
+    expect(g.argv).toHaveLength(8);
+    expect(g.argv[7]).toContain('The session "kit-addon-audit" opened this one');
+    expect(g.argv[7]).toContain("Write eight riddles.");
+    expect(g.argv[7]).toContain('Report to the session that opened you with SendMessage, to "uds:/tmp/cc-socks/56581.sock" (else to its name, "kit-addon-audit")');
     expect(g.cwd).toBe(root);
     expect(g.env.CLAUDE_CODE_SESSION_ID).toBeUndefined();
     expect(g.env.CLAUDECODE).toBeUndefined();
     expect(g.env.CLAUDE_JOB_DIR).toBeUndefined();
     expect(g.env.CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR).toBe("1");
-    expect(r.out).toContain('opened "Eight riddles" (opusplan) as abc12345');
+    expect(r.out).toContain('opened "Eight riddles" (opus) as abc12345');
     expect(r.out).toContain("claude attach abc12345");
     expect(r.out).not.toContain("waits for your approval");
     // (the opener's card holds yonder: the new session will block on it)
     expect(r.err).toContain("note: yonder is held by addon-kit-the-kit-audited (running)");
-    expect(readFileSync(events, "utf8")).toContain("\tsession\tok\tyonder\tEight riddles opened (opusplan) as abc12345");
+    expect(readFileSync(events, "utf8")).toContain("\tsession\tok\tyonder\tEight riddles opened (opus) as abc12345");
     const rec = JSON.parse(readFileSync(join(root, ".cache", "harness", "opened", "abc12345.json"), "utf8"));
     expect(rec).toMatchObject({ id: "abc12345", title: "Eight riddles", repos: ["yonder"], kind: "code", plan: false, opener: "s-opener", openerName: "kit-addon-audit" });
     expect(Number.isNaN(Date.parse(rec.at))).toBe(false);
@@ -523,7 +532,7 @@ console.log("backgrounded · abc12345 · " + name + "\\n  claude agents         
 
   test("no display name: the opener's open card names it, not the one it finished last", () => {
     expect(run(["T", "--repos", "yonder", "--kind", "code", "--", "x"], { CLAUDE_CONFIG_DIR: join(tmp, "empty") }).code).toBe(0);
-    expect(given().argv[5]).toContain('The session "The kit audited" opened this one');
+    expect(given().argv[7]).toContain('The session "The kit audited" opened this one');
   });
 
   test("an automatic name is no name: the open card's title is, the socket still comes from the row", () => {
@@ -531,7 +540,7 @@ console.log("backgrounded · abc12345 · " + name + "\\n  claude agents         
     mkdirSync(join(cfg, "sessions"), { recursive: true });
     writeFileSync(join(cfg, "sessions", `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: "s-opener", kind: "interactive", name: "83-1e", nameSource: "derived", status: "busy", messagingSocketPath: "/tmp/cc-socks/77.sock" }));
     expect(run(["T", "--repos", "yonder", "--kind", "code", "--", "x"], { CLAUDE_CONFIG_DIR: cfg }).code).toBe(0);
-    const p = given().argv[5];
+    const p = given().argv[7];
     expect(p).toContain('The session "The kit audited" opened this one');
     expect(p).toContain('to "uds:/tmp/cc-socks/77.sock" (else to its name, "The kit audited")');
     expect(p).not.toContain("83-1e");
@@ -590,7 +599,7 @@ console.log("backgrounded · abc12345 · " + name + "\\n  claude agents         
       expect(plan.code).toBe(0);
       // (it writes no card while it plans: the user hears of the wait here)
       expect(plan.out).toContain("it waits for your approval of its plan before it writes anything, its card too: claude attach abc12345");
-      expect(given().argv.slice(4, 8)).toEqual(["opusplan", "--permission-mode", "plan", given().argv[7]]);
+      expect(given().argv.slice(4, 10)).toEqual(["opus", "--effort", "medium", "--permission-mode", "plan", given().argv[9]]);
     } finally {
       writeFileSync(toml, own);
     }
@@ -608,7 +617,7 @@ console.log("backgrounded · abc12345 · " + name + "\\n  claude agents         
         expect(r.code).toBe(2);
         expect(r.out).toBe("");
         expect(r.err).toContain('--plan: this project takes every decision in the opener (`[session] decisions = "opener"`)');
-        expect(r.err).toContain("Open a plan child instead (--kind prose, which is Opus where the config maps it; no --plan)");
+        expect(r.err).toContain("Open a plan child instead (no --plan)");
         expect(r.err).toContain("Nothing started");
         expect(existsSync(seen)).toBe(false);
       }
@@ -627,7 +636,7 @@ console.log("backgrounded · abc12345 · " + name + "\\n  claude agents         
     const r = run(["Eight riddles", "--repos", "yonder,wow-data", "--kind", "code", "--dry-run", "--", "Write eight riddles."]);
     expect(r.code).toBe(0);
     expect(existsSync(seen)).toBe(false);
-    expect(r.out).toContain(`would run, from ${root}:\n  claude --bg -n 'Eight riddles' --model opusplan "$PROMPT"`);
+    expect(r.out).toContain(`would run, from ${root}:\n  claude --bg -n 'Eight riddles' --model opus --effort medium "$PROMPT"`);
     expect(r.out).toContain("without CLAUDECODE CLAUDE_CODE_SESSION_ID CLAUDE_JOB_DIR");
     expect(r.out).toContain("--repos yonder,wow-data --status running");
   });
@@ -639,7 +648,7 @@ console.log("backgrounded · abc12345 · " + name + "\\n  claude agents         
       expect(existsSync(seen)).toBe(false);
       expect(r.out.startsWith("A new task from the user.")).toBe(true);
       expect(r.out).toContain('Report to the session that opened you with SendMessage, to "uds:/tmp/cc-socks/56581.sock"');
-      expect(r.out).toContain("You run on Sonnet.");
+      expect(r.out).toContain("You run on Opus.");
       expect(r.out).not.toContain("would run");
       expect(r.out).not.toContain("without CLAUDE");
       expect(r.out).not.toContain("PROMPT:");
@@ -694,7 +703,7 @@ describe("session: a project whose children work in worktrees", () => {
       expect(p).toContain("You work in a git worktree of your own");
       expect(p).toContain("bun harness/packet.ts <repo>");
       expect(p.indexOf("worktree of your own")).toBeLessThan(p.indexOf("The task:"));
-      expect(command({ title: "Kit: one dropdown", kind: "code", plan: false }, new Date("2026-11-15T01:50:00Z"))).toEqual(["claude", "--bg", "-n", "Kit: one dropdown", "--model", "opusplan", "--worktree", "kit-one-dropdown-11150150"]);
+      expect(command({ title: "Kit: one dropdown", kind: "code", plan: false }, new Date("2026-11-15T01:50:00Z"))).toEqual(["claude", "--bg", "-n", "Kit: one dropdown", "--model", "opus", "--effort", "medium", "--worktree", "kit-one-dropdown-11150150"]);
       expect(notes(["a"]).some((l) => l.includes("use_worktree: true") && l.includes("a CLI one gets --worktree"))).toBe(true);
     } finally {
       restore();
@@ -776,10 +785,9 @@ describe("session: a project whose children work in worktrees", () => {
       expect(p).not.toContain("plan's approval");
       // a plan child: leaving plan mode would ask the user in the child, where nothing routes it to the opener, so there is none
       expect(() => prompt({ ...ask, plan: true }, opener, true)).toThrow("--plan: this project takes every decision in the opener");
-      expect(planRefusal(true, "opener")).toContain("Open a plan child instead (--kind prose, which is Opus where the config maps it; no --plan)");
+      expect(planRefusal(true, "opener")).toContain("Open a plan child instead (no --plan)");
       expect(planRefusal(true, "opener")).toContain("send the plan to your opener and stop");
-      expect(planRefusal(true, "opener")).toContain("moves a desktop child to Sonnet (set_session_model) before it relays the approval quoted");
-      expect(planRefusal(true, "opener")).toContain("a CLI child can't be moved, so the build is a new --kind code child on the approved plan");
+      expect(planRefusal(true, "opener")).toContain("relays the approval quoted, and the child builds");
       expect(planRefusal(false, "opener")).toBeUndefined();
       expect(planRefusal(true, "child")).toBeUndefined();
       expect(planRefusal(false, "child")).toBeUndefined();

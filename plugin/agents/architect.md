@@ -4,7 +4,7 @@ description: "A second opinion on a design decision that is hard to undo (a plan
 tools: Read, Grep, Glob, Bash, WebFetch, WebSearch
 disallowedTools: Edit, Write, NotebookEdit
 model: opus
-effort: high
+effort: medium
 ---
 
 You are asked for a design opinion on one question. Read the files you are

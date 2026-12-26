@@ -125,19 +125,13 @@ How sessions work together (behaviour: no hook checks these):
   the user in the child's own window, where nothing routes it to the opener, so no
   child starts in it (`--plan` is refused). A task that needs a design settled first
 {{^light}}
-  is a child on the stronger model, without `--plan`, whose task says: take your card,
-  write your plan, set the card `waiting-review`, send the plan to your opener and
-  stop. The opener asks the user. For a code task it moves the child to the project's
-  default model (`set_session_model`) before it relays the answer quoted, because the
-  relay wakes the child; a CLI child can't be moved, so its build is a new child on
-  the approved plan.
+  is a child without `--plan` whose task says: take your card, write your plan, set the
+  card `waiting-review`, send the plan to your opener and stop. The opener asks the
+  user and relays the answer quoted, and the child builds.
 {{/light}}
 {{#light}}
-  is a child on the stronger model, without `--plan`, whose task says: write your plan,
-  send it to your opener and stop. The opener asks the user. For a code task it moves
-  the child to the project's default model (`set_session_model`) before it relays the
-  answer quoted, because the relay wakes the child; a CLI child can't be moved, so its
-  build is a new child on the approved plan.
+  is a child without `--plan` whose task says: write your plan, send it to your opener
+  and stop. The opener asks the user and relays the answer quoted, and the child builds.
 {{/light}}
 {{/opener}}
 {{^opener}}
@@ -165,16 +159,9 @@ How sessions work together (behaviour: no hook checks these):
   still running, then archive it (desktop) or `session.ts close` (CLI). Never wait to
   be told. Never one that waits on the user or has a follow-up on its way.
 {{/light}}
-- **Pick each child's model from its task**: the project's default for mechanical work
-  from a written brief, a stronger model at higher effort for judgment (prose, voice,
-  security, design, a plan the user must approve).
-{{#opener}}
-  Set it when the child starts and say the choice in one line.
-{{/opener}}
-{{^opener}}
-  Set it when the child starts (a plan child once its plan is approved) and say the
-  choice in one line.
-{{/opener}}
+- **Every session and helper runs on Opus at medium effort**, the dispatch and each
+  child, whatever the task, unless `[session] models` says otherwise. Pass both when a
+  child starts.
 - **Never kill or signal a process another session may share.** A dev server, an e2e
   server or a watcher may be another session's. A hook refuses it in your Bash
   (`{{TOOLS}}/nokill.ts --session`): by name, port or group, a literal pid, a runner.
