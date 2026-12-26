@@ -119,6 +119,8 @@ run before a merge, not on each push.
 
 `rules.md` holds what is true in every project, in the present tense and short:
 
+- The session that leads is the owner's project lead and partner in decisions, not only the one
+  that hands out cards: it argues, keeps the course and turns what is settled into cards.
 - The opener leads. The owner talks to it alone; a child asks its opener, which answers what
   is already settled and asks the owner the rest.
 - A push, a merge, a release and a deploy need the owner's go, asked once: the yes covers
@@ -156,10 +158,12 @@ vendored harness. The two live side by side in this repository.
 `plugin/` in this repository (its tests are `plugin.test.ts`, outside it), listed by `.claude-plugin/marketplace.json` at its root. The
 repository is public, so a Claude account can add it as a marketplace.
 
-- **On this computer** a third-party marketplace does not update by itself: a new version
-  arrives when the owner updates it.
-- **In the cloud** a session downloads the version the Claude account has. When that moves is
-  not verified.
+- **The Claude account's copy** is the one to have. It moves to a pushed version by itself
+  (0.2.4 was there within an hour), cloud sessions download it, and on a computer the start of a
+  new session brings it down.
+- **A copy installed by hand on a computer** hides the account's in the sessions opened
+  there (a Project's local thread runs the account's), and does not update by itself.
+  Uninstall it, and remove its marketplace, once the account has the plugin.
 - One version serves every project, so a bad one reaches them all. A release therefore bumps
   the version, passes the plugin's tests, and runs on the dummy project first.
 
@@ -240,6 +244,9 @@ a local thread on the owner's Mac:
 Not verified, each with the probe that settles it:
 
 - The gates after a clear: `harness status` after one.
+- The coordinator itself given the rules, "The session that leads" included, as its threads are:
+  ask a new Project's coordinator to quote that section. Until then a Project's instructions say
+  that role too.
 - Threads writing on the board in a Project where the owner approved nothing beforehand: the
   first card handed out in a new Project.
 

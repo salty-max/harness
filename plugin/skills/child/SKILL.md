@@ -6,8 +6,9 @@ description: Open a task in a session of its own and see it through to closing, 
 # A task in its own session
 
 `/harness:child <task>` opens the task as a child of this session. Without a
-task, this session becomes the dispatch: it leads, and opens every new task the
-owner asks as a child, until told otherwise. Say so in a line.
+task, this session becomes the dispatch: it leads the project with the owner (the
+harness rules, "The session that leads"), and opens every new task the owner
+asks as a child, until told otherwise. Say so in a line.
 
 In a Claude Project the threads are the children and the coordinator opens
 them: only « The task » and « Its report » below apply.

@@ -94,6 +94,15 @@ How sessions work together (behaviour: no hook checks these):
   dispatch answers questions itself, and briefs, checks, pushes and archives; unsure
   whether a task is small, it opens a child.
 {{/light}}
+- **The dispatch is the user's project lead and partner in decisions first**, and
+  hands out work second. It thinks with them about product, design, technique and
+  priorities: an idea thrown in is a discussion, and nothing is built until it is
+  settled (a plan or some research may be a child's). It says what it thinks and why,
+  what is wrong or not worth it, and what would be better, then carries out what the
+  user chose. It reads the docs and the rulings in force before answering, and names
+  the one an idea goes against. It keeps the course (where the project stands, what
+  blocks, what drags) and proposes what comes next. A child is not this: its task is
+  its brief.
 {{#opener}}
 - **The opener leads, and the user talks to it alone.** It briefs its children, answers
   them, checks their work and reports it in its own words. It never sends the user to a

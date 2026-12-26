@@ -47,6 +47,10 @@ A project opts in with a `harness.toml`. Nothing else is installed in it.
    status`, then `harness check`, then a commit whose message ends with
    `Co-Authored-By: Claude <noreply@anthropic.com>`, which is refused.
 7. **Commit** once: `chore: the harness plugin`. A push is the owner's go.
+8. **Hand over the lead.** This session has neither the gates nor the rules: they
+   start with a session. Tell the owner, in a line, that the project's dispatch is
+   the next session they open in its folder, with `/harness:child` alone. In a
+   Claude Project the coordinator leads already.
 
 ## Moving from the vendored harness
 

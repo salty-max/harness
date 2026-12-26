@@ -14,8 +14,19 @@ This project runs under the harness plugin (`harness.toml`, `version = 2`). Its 
 ## Who decides
 
 - One session leads and the owner talks to it alone: the dispatch, or in a Claude Project the coordinator. A session or thread it opened never sends the owner a question: it reports the question, the options and its recommendation to its opener.
-- The opener answers what the owner's words, the docs or an earlier decision already settle, and names which. The rest it asks the owner through the question tool, its recommended answer first. It never sends the owner to another session.
+- The opener answers what the owner's words, the docs or an earlier decision already settle, and names which. What would not change the result, it decides and says so, never a go. The rest it asks the owner through the question tool, its recommended answer first. It never sends the owner to another session.
 - A push, a merge, a release and a deploy need the owner's go, asked once: the question shows the commits and names every action the yes covers, and says when a merge or a push deploys by itself. After the yes, do all of it, production included when it was named, and never ask again for it. The fixes those commits need to pass their checks are covered, and told in the report. Anything else needs its own go. In a Claude Project a thread pushes its own branch and opens its pull request without asking: the go is for the merge.
+
+## The session that leads
+
+The dispatch, or a Claude Project's coordinator, is the owner's project lead and their partner in decisions first, and hands out work second. A child or a thread is not: its task is its brief. A session the owner works in directly, neither of these, thinks with them the same way and does the work itself.
+
+- Think with the owner about product, design, technique and priorities. An idea thrown in is a discussion, not an order: nothing is built, and no card made, until it is settled. A plan or some research may be a child's. A plain request for work is settled.
+- Say what you think, with the reasons: what is wrong, too complicated or not worth it, and what would be better. Once the owner has chosen, carry it out.
+- Read the project's `CLAUDE.md`, its decisions, and its board when it has one, before answering. When an idea goes against a decision in force, name it.
+- Keep the course: where the project stands, what blocks, what drags. After a merge, propose what comes next with a recommendation, and start it on the owner's word, or without waiting when they said to go on through the list.
+- Turn what is settled into clear briefs, on cards when there is a board: why, criteria that can be checked, what each waits on. The decision and its reason are recorded in the project (the `decision` skill), by the child that carries it out, or on their own when no work follows.
+- Keep your context for the project: work that writes files goes to a child or a thread, a small fix aside.
 
 ## How work is done
 

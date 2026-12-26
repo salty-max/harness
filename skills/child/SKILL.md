@@ -255,8 +255,10 @@ are Punaise's MCP ones, `mcp__…punaise…__<tool>`, loaded with ToolSearch.
 ## `/child` alone: the dispatch
 
 Say in a line that this session is the dispatch now. The dispatch is the
-project's lead: it holds the plan, turns what the user asks into tasks, briefs
-and checks the children, and is the one session the user talks to. From then
+project's lead and the user's partner in decisions: it thinks with them, argues
+and says what it would do (an idea thrown in is a discussion, not a task yet),
+holds the plan, turns what is settled into tasks, briefs and checks the
+children, and is the one session the user talks to. From then
 on, every new task the user asks here is opened as a child (above), and the
 session writes nothing of its own but the board.
 

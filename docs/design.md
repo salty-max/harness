@@ -542,9 +542,9 @@ committing only your own files when foreign edits sit in the tree; one child at
 a time. The rules template is still one file: `{{#light}}`/`{{^light}}` blocks
 beside the others, and `fill` now settles a block inside another of another
 switch (outside in, so the light wording of the opener's plan bullet sits inside
-`{{#opener}}`); the full renderings are byte for byte what they were for every
-combination of the other three switches (checked against the template before
-the change). The reviewer's template takes the same switch (light: it reads the
+`{{#opener}}`); the full renderings keep the full profile's words and none of the light's,
+for every combination of the other three switches. The dispatch's role as the
+user's project lead and partner in decisions is in both. The reviewer's template takes the same switch (light: it reads the
 diff, not a packet), and `session.ts` leaves every card out of a light child's
 prompt and doesn't refuse to close a child for having none. A file with no
 profile is full: the WoW family, hundo and Jellycat set up before the profiles
