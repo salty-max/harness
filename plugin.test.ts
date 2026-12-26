@@ -41,7 +41,8 @@ const hook = (path: string, body: string) => {
 beforeAll(() => {
   base = realpathSync(mkdtempSync(join(tmpdir(), "plug in-"))); // (a space on purpose)
   envFile = join(base, "env");
-  writeFileSync(join(base, "gitconfig"), "[user]\n name = T\n email = t@t\n[init]\n defaultBranch = main\n");
+  // (no upkeep in the background: beside it, rmSync can stop halfway without a word, and git init takes up what is left)
+  writeFileSync(join(base, "gitconfig"), "[user]\n name = T\n email = t@t\n[init]\n defaultBranch = main\n[maintenance]\n auto = false\n[gc]\n auto = 0\n[receive]\n autogc = false\n");
 });
 afterAll(() => {
   exec(["chmod", "-R", "u+w", base], "/", clean()); // (the copies are read-only)
