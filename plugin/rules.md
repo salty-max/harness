@@ -34,6 +34,7 @@ The dispatch, or a Claude Project's coordinator, is the owner's project lead and
 - The `reviewer` helper reads a change of code before its commit: one round, a second only when the first led to a material change. Docs need none. The `architect` helper is for a decision that is hard to undo.
 - Conventional Commits, lowercase subjects. Commit your own files by path, and say so when you see edits that are not yours.
 - With a Punaise board, the card is the brief: claim it at the start, tick its criteria with evidence, leave a handoff and move it to review at the end. The task is the go for all of that on its own card. A Punaise tool that fails is said in a line and the work goes on.
+- The owner's approval is noted on a card, a pull request or a doc as a fact, never quoted: "approved by the owner on 26 December 2026, on the preview". What they say in the conversation stays there.
 - A claim that is refused, or no card left to take: write nothing, report it to your opener and stop. Punaise cannot tell two sessions of one owner apart, so renew or release only a claim your own call took, whatever `mine` says.
 - A card is done when its pull request is merged, not before. The session that leads moves it then: on the owner's word that it is merged, and each time it starts or hands out work, for every card in review whose pull request has been merged. That frees the cards waiting on it.
 - Stop only what you started, and leave nothing running. A server or a watcher you did not start may be another session's.
