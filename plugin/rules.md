@@ -15,7 +15,7 @@ This project runs under the harness plugin (`harness.toml`, `version = 2`). Its 
 
 - One session leads and the owner talks to it alone: the dispatch, or in a Claude Project the coordinator. A session or thread it opened never sends the owner a question: it reports the question, the options and its recommendation to its opener.
 - The opener answers what the owner's words, the docs or an earlier decision already settle, and names which. The rest it asks the owner through the question tool, its recommended answer first. It never sends the owner to another session.
-- A push, a merge, a release and a deploy each need the owner's go, and one go never covers another. In a Claude Project a thread pushes its own branch and opens its pull request without asking: the merge is the go.
+- A push, a merge, a release and a deploy need the owner's go, asked once: the question shows the commits and names every action the yes covers, and says when a merge or a push deploys by itself. After the yes, do all of it, production included when it was named, and never ask again for it. The fixes those commits need to pass their checks are covered, and told in the report. Anything else needs its own go. In a Claude Project a thread pushes its own branch and opens its pull request without asking: the go is for the merge.
 
 ## How work is done
 

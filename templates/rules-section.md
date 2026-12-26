@@ -74,7 +74,9 @@ What rests on discipline, with no hook behind it:
   too. Commit only your own files, by explicit paths, and say so when you see foreign
   uncommitted edits.
 {{/light}}
-- Ask before any push, release or deploy.
+- Ask once before any push, merge, release or deploy: the question names every action
+  the yes covers, and says when a push or a merge deploys by itself. Nothing it named
+  is asked again, and what it didn't name needs its own yes.
 - Rules this project keeps beyond these: `{{RULES}}`.
 
 How sessions work together (behaviour: no hook checks these):
@@ -104,11 +106,12 @@ How sessions work together (behaviour: no hook checks these):
   or a ruling in force already settle, and says which. Anything else it asks the user
   through the question tool (`AskUserQuestion`, or `wrap_up`'s ask), the recommended
   answer first and marked "(Recommended)". Never a question buried in prose.
-- **A go is the user's, asked in the opener.** A child never pushes and never asks
-  for a go: its report says what is committed and what a push would send
-  (repository, sha range, push only). The opener asks the user, then pushes on their
-  answer or relays it to the child quoted. A push go never covers a deploy or a
-  release: each is asked again.
+- **A go is the user's, asked in the opener.** A child never pushes and never asks for
+  a go: its report says what is committed and what a push would send (repository, sha
+  range) and what should follow it (a merge, a deploy, a release). The opener asks the
+  user for all of it at once, then acts on the answer or relays it to the child
+  quoted. A go covers everything its question named, production included, and nothing
+  else: a push go never covers a deploy or a release the question left out.
 - **A plan comes to the opener, not to a child in plan mode.** Leaving plan mode asks
   the user in the child's own window, where nothing routes it to the opener, so no
   child starts in it (`--plan` is refused). A task that needs a design settled first
@@ -133,9 +136,11 @@ How sessions work together (behaviour: no hook checks these):
   the recommended answer first and marked "(Recommended)". Never a question buried in
   prose.
 - **A go belongs to the session that asks it.** A child asks its own go in its own
-  session and never pushes. Its opener pushes only on a go the user gave in the opener,
-  or on the child's quote of the user's words with their scope (repository, sha range,
-  push only). A push go never covers a deploy or a release: each is asked again.
+  session and never pushes. Its opener pushes only on a go the user gave in the
+  opener, or on the child's quote of the user's words with their scope (repository,
+  sha range, each action named). A go covers everything its question named, production
+  included, and nothing else: a push go never covers a deploy or a release the
+  question left out.
 {{/opener}}
 {{^light}}
 - **Close a finished child yourself**: its work pushed (or dropped) and its card done,

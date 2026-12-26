@@ -25,7 +25,8 @@ The child starts cold. Give it, in one message:
   may write meanwhile;
 - the end: commit, `harness check`, no push (a thread of a Claude Project pushes
   its branch and opens its pull request), then a report of what is committed
-  (repository, branch, range), what was not verified, and each question with
+  (repository, branch, range), what should follow the push (a merge, a
+  migration, a deploy), what was not verified, and each question with
   its options and a recommendation. It asks the owner nothing.
 
 ## Opening it
@@ -45,6 +46,7 @@ The owner approves it here, and the answer goes back quoted.
 - A question the owner's words, the docs or an earlier decision settle is
   answered here. The others go to the owner in this session, never in the
   child's.
-- A push: say what it sends (`git log --oneline origin/main..<branch>`), ask,
-  then push from the child's own folder. The check it ran counts there.
+- A push: say what it sends (`git log --oneline origin/main..<branch>`) and name
+  what follows it (a merge, a deploy) in the same question, then do it all on
+  the yes, the push from the child's own folder. The check it ran counts there.
 - Pushed and checked, or dropped with nothing left behind: close the child.

@@ -135,8 +135,9 @@ describe("session: its parts", () => {
     expect(both).toContain('Report to the session that opened you with SendMessage, to "uds:/tmp/cc-socks/56581.sock" (else to its name, "kit-addon-audit"): a few lines each time your card stops running');
     expect(both).toContain("never close it yourself, and after your last report write nothing more.");
     expect(both.indexOf("Report to the session")).toBeLessThan(both.indexOf("You run in the background"));
-    expect(inChildMode(() => prompt(a, { name: "kit-addon-audit" }))).toContain("quotes their words and says what they cover");
-    expect(both).toContain("never covers a deploy or a release");
+    expect(inChildMode(() => prompt(a, { name: "kit-addon-audit" }))).toContain("quotes their words and says what they cover (repository, range by sha, each action your question named). A go covers what its question named and nothing else");
+    expect(both).toContain("never covers a deploy or a release the question left out");
+    expect(both).toContain("what should follow it (a merge, a deploy, a release)");
     expect(both).toContain("You do not push yourself");
     expect(both.indexOf("The task:")).toBeLessThan(both.indexOf("Report to the session"));
     expect(prompt(a, { name: "kit-addon-audit" })).toContain('SendMessage, to "kit-addon-audit": a few lines');
@@ -770,7 +771,7 @@ describe("session: a project whose children work in worktrees", () => {
       } finally {
         same();
       }
-      expect(p).toContain("A push go never covers a deploy or a release");
+      expect(p).toContain("A go covers what its question named and nothing else");
       expect(p).not.toContain("asked of the user in your own session");
       expect(p).not.toContain("plan's approval");
       // a plan child: leaving plan mode would ask the user in the child, where nothing routes it to the opener, so there is none

@@ -165,21 +165,23 @@ the child's prompt (from `session.ts`) says which:
   test or a review only the user can do, say what to try and where (the
   build, the page, the file), take their answer here and relay it quoted.
 - **A go reported**: in `child` mode the report quotes the user's words
-  and says what they cover (repository, sha range, push only). Verify
+  and says what they cover (repository, sha range, each action named). Verify
   before pushing: the quote says go, its scope names this repository and
   range (what is on origin/main..<sha> is that range, nothing more), and
-  it does not reach a deploy or a release (each its own go, never implied
-  by a push go). No quote, or a doubtful one: SendMessage the child to
+  it does not reach a deploy or a release the question left out (never
+  implied by a push go). No quote, or a doubtful one: SendMessage the child to
   quote it, never push on its summary alone. In `opener` mode the child
-  reports a push as ready (repository, sha range) and this session asks
+  reports a push as ready (repository, sha range, what should follow it) and this session asks
   the user for the go itself; their answer, in this session, is the quote.
-  Put what the push sends in the question: `bun <tools>/outgoing.ts --text
+  Name in that one question everything that follows the push too (a merge, a
+  deploy, a release): the yes covers all it named, and none of it is asked
+  again. Put what the push sends in it: `bun <tools>/outgoing.ts --text
   --dir <repo>` (or `--command "<the push>"`) prints one line per ref, its
   commits and how pre-push will judge them (check, review, trailers).
-  A go the user gave in this very session is valid in either mode. Then
-  `git -C <repo> log --oneline origin/main..<sha>` first, and if commits
-  of another card sit below the child's, name them to the user before
-  pushing (they go out too). Then `git -C <repo> push origin <sha>:main`
+  Before asking, `git -C <repo> log --oneline origin/main..<sha>`: when
+  commits of another card sit below the child's, the question names them
+  (they go out too). A go the user gave in this very session is valid in
+  either mode. Then `git -C <repo> push origin <sha>:main`
   and tell the child to set its card done (in `opener` mode, tell it what
   the user decided too).
 - **Pushed**: check its work before closing it:

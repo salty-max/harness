@@ -121,8 +121,9 @@ run before a merge, not on each push.
 
 - The opener leads. The owner talks to it alone; a child asks its opener, which answers what
   is already settled and asks the owner the rest.
-- A push, a merge, a release and a deploy each need the owner's go. In a Claude Project a
-  thread pushes its own branch and opens a pull request without asking; the merge is the go.
+- A push, a merge, a release and a deploy need the owner's go, asked once: the yes covers
+  everything the question named and nothing else. In a Claude Project a thread pushes its
+  own branch and opens a pull request without asking; the go is for the merge.
 - `harness check` before a push; the `reviewer` reads a code change before its commit, one
   round, a second only when the first led to a material change.
 - One writer per checkout. Two tasks at once take two worktrees or two cloud threads.

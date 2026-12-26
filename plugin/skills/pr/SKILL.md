@@ -5,7 +5,7 @@ description: Take a finished change to a pull request that is ready to merge, or
 
 # A pull request
 
-The owner merges it, never you.
+It is merged on the owner's go, never without it.
 
 1. **Read the whole diff** against the main branch, as someone who did not write
    it. Take out leftovers: debug output, commented code, a stray file, a doc
@@ -14,7 +14,8 @@ The owner merges it, never you.
    commit. Fix what it finds.
 3. **Commit** on a branch, never on the main one: Conventional Commits, one
    subject a commit. Then `harness check`, then push. On this computer a push
-   needs the owner's go; a thread of a Claude Project pushes its own branch.
+   needs the owner's go, asked once with what follows it (the merge, a
+   deploy); a thread of a Claude Project pushes its own branch.
 4. **Open it.** The title is the squash commit's subject. The text, short:
    - what changes for someone who uses the project, and why;
    - how it was checked, by you, with the result;
