@@ -15,7 +15,7 @@
  *      (package.json's `check`, else its `test`, else `bun test`)
  *   2. the tools and git hooks, vendored and stamped into <tools dir> (harness-sync.ts)
  *   3. the git hooks installed in each repository (hooks.ts install --all)
- *   4. .claude/settings.json: the asks (push, release, deploy, GitHub and Vercel writes, secrets) merged
+ *   4. .claude/settings.json: the asks (what cannot be undone, and a way past the hooks) merged
  *      into what is there, never replacing a key, except the asks `[asks] skip` in harness.toml names (those are
  *      left out, and taken out if the file has them)
  *   5. .claude/agents/reviewer.md and architect.md, where there are none (one
@@ -288,7 +288,7 @@ export function lackedSessionGate(settings: Record<string, any> | undefined, too
 }
 
 /**
- * The asks a project's harness.toml leaves out, `[asks] skip = ["Bash(git push *)", …]`: exact strings of
+ * The asks a project's harness.toml leaves out, `[asks] skip = ["Bash(gh repo delete *)", …]`: exact strings of
  * templates/settings-asks.json. A project whose branch protection or review stands in for one of the harness's
  * asks says so here, in one place, where `init.ts` and `doctor.ts` both read it. It is read here and not in
  * config.ts on purpose: only these two (neither is vendored) need it, so a project's copy of config.ts, and the
@@ -401,7 +401,7 @@ if (import.meta.main) {
   const have: string[] = Array.isArray(settings?.permissions?.ask) ? settings.permissions.ask : [];
   const dropped = skipped.filter((a) => have.includes(a));
   if (JSON.stringify(asked) === JSON.stringify(settings)) console.log(`.claude/settings.json: the asks are there${skipped.length ? ` (${skipped.length} left out by [asks] skip)` : ""}`);
-  else say(`merge ${left} asks (push, release, deploy, GitHub and Vercel writes, secrets) into .claude/settings.json${dropped.length ? `, and take out the ${dropped.length} that [asks] skip names` : ""}`);
+  else say(`merge ${left} asks (what cannot be undone, and a way past the hooks) into .claude/settings.json${dropped.length ? `, and take out the ${dropped.length} that [asks] skip names` : ""}`);
   // (the session's no-kill gate: a PreToolUse hook on Bash running the project's nokill.ts --session)
   let gated: Record<string, any>;
   try {

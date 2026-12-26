@@ -7,9 +7,8 @@
  *   bun ask-push.ts --command --bun <bun> --skip <repository>…     prints the shell command to put in settings.json
  *
  * Why a hook and not an ask rule: permission rules from every scope merge, and an ask beats an allow, so a user-level
- * `Bash(git push *)` ask would prompt in a project that opted out (`[asks] skip` in its harness.toml) however its own
- * settings read. A hook can look at the folder and at the words of the push; a rule can't. A hook's "ask" works on
- * its own, and its "allow" never overrides an ask or deny rule (code.claude.com/docs/en/permissions, "Precedence
+ * `Bash(git push *)` ask would prompt in every project, however its own settings read. A hook can look at the folder
+ * and at the words of the push; a rule can't. A hook's "ask" works on its own, and its "allow" never overrides an ask or deny rule (code.claude.com/docs/en/permissions, "Precedence
  * among rules, hooks, and mods"), so a project's own `Bash(git *--no-verify*)` still asks.
  *
  * What it reads, {cwd, tool_input.command}: every `git [options] push` in the command (each simple command after

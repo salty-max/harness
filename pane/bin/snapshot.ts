@@ -492,7 +492,7 @@ export type EventState = {
   dayFrom?: number
 }
 
-// The part of a command a push or release prompt is about (the root's ask rules).
+// The part of a command a push or release prompt is about.
 const ASKED =
   /\bgit\b[^;&|]*?\spush\b[^;&|]*|[\w./-]*release\.sh\b[^;&|]*|\bgh\b[^;&|]*?\b(?:release|pr merge|workflow run)\b[^;&|]*|\bvercel\b[^;&|]*|\bstore\.ts\b[^;&|]*--apply[^;&|]*/
 

@@ -100,7 +100,7 @@ worktrees = false                 # true: every child works in a git worktree of
 decisions = "opener"              # the opener leads: a child asks the user nothing. "child": the user answers in the child
 
 [asks]                            # read by init.ts and doctor.ts alone (not vendored), never config.ts
-# skip = ["Bash(git push *)"]     # asks of templates/settings-asks.json this project leaves out, exact strings (see "Asks a project leaves out")
+# skip = ["Bash(gh repo delete *)"]     # asks of templates/settings-asks.json this project leaves out, exact strings (see "Asks a project leaves out")
 ```
 
 The reader (`config.ts`), in this order: `HARNESS_ROOT` (and `WOW_ADDONS_ROOT`
@@ -290,11 +290,22 @@ process which escapes the tree before the limit (a double fork, reparented to
 launchd) is not found; whether Bun's timer counts the time a Mac sleeps was not
 checked.
 
+**What the template asks for.** `templates/settings-asks.json` holds only what
+cannot be undone (a repository, a Vercel project, deployment, variable or stored
+files removed, `--prod` by hand) and what gets past the harness (`--no-verify`,
+`core.hooksPath`, the GitHub token shown). A push, a merge, a release, a
+workflow run or a deploy through git is not in it: each still waits for the user's go, asked
+once in the conversation, and a prompt after that yes would ask the same thing
+twice. The hooks still refuse a push with no passing check. The list is short
+and matched as text, a guard and not a wall: a versioned runner (`npx
+vercel@latest --prod`), `vercel rm` and `gh -R <repo> repo delete` go through
+it, and the rule for all of them stays the go in the conversation.
+`init.ts` only adds asks, so a project that holds more keeps them.
+
 **Asks a project leaves out (`[asks] skip`).** `init.ts` merges
 `templates/settings-asks.json` into `.claude/settings.json` additively, so
 deleting an ask from the project's file brings it back at the next init. A
-project whose own safeguards stand in for one (hundo: `main` is protected
-server-side, so a `git push` only updates a pull request's branch) names it in
+project whose own safeguards stand in for one names it in
 `[asks] skip`: the exact strings of the template. `init.ts` neither merges them
 nor keeps them (it takes a skipped ask out of a file that has it, so the config
 is the one truth), and `doctor.ts` reports a skip entry the template doesn't
@@ -307,8 +318,8 @@ init and doctor read it and neither is vendored: no project's copy of
 The project's file is only one source of an ask, and an ask from any scope
 wins ("a matching ask rule prompts even when a more specific allow rule also
 matches", code.claude.com/docs/en/permissions), so a user-level ask for a push
-would prompt in a project that skipped it. For a user who wants the prompt
-everywhere but in such projects, `claude-hooks/ask-push.ts` is the user-level
+prompts everywhere. For a user who wants that prompt everywhere but in
+chosen repositories, `claude-hooks/ask-push.ts` is the user-level
 side: a PreToolUse hook (matcher `Bash`) that answers "ask" for every
 `git push` except a plain one (no force, delete, `--all`, `--tags`, `+` or `:`
 refspec, other remote or option) to origin in a repository it is told to skip,
@@ -318,10 +329,10 @@ gets no opinion and goes through the normal flow). A hook's "ask" works on its
 own and can look at the folder, the words and the repository's push config
 (another push remote, a mirror, a push URL, a branch whose remote isn't origin
 all ask), which a rule can't; a hook can't
-undo an ask rule (its allow doesn't override one either), which is why the skip
-has to be in the project's settings and the rule out of the user's. It decides by git (a worktree's common
-dir is its main checkout's, a nested clone is another repository), reads `git
--C`, a `cd` earlier in the command, `bash -c`, wrappers and oh-my-zsh's push
+undo an ask rule (its allow doesn't override one either), which is why the
+repositories are the hook's own `--skip` and the rule has to be in no settings file.
+It decides by git (a worktree's common dir is its main checkout's, a nested
+clone is another repository), reads `git -C`, a `cd` earlier in the command, `bash -c`, wrappers and oh-my-zsh's push
 aliases, and asks when it can't tell (a variable in the path, `cd -`, a
 subshell, `--git-dir`, a `git` behind sudo or xargs, another remote or a URL).
 `bun claude-hooks/ask-push.ts --command --bun <bun> --skip <repository>` prints
@@ -677,8 +688,8 @@ project: `bun ~/code/wow-addons/harness/init.ts [dir] [--name n] [--check
 3. vendors the tools into `harness/` (stamped);
 4. installs the git hooks in each repository (`hooks install`, chaining a
    husky folder as today);
-5. writes `.claude/settings.json` asks (push, release, deploy, GitHub and
-   Vercel writes, secrets: merged into an existing file, never replacing a
+5. writes `.claude/settings.json` asks (what cannot be undone, and a way
+   past the hooks: merged into an existing file, never replacing a
    key, less what `[asks] skip` names; `templates/settings-asks.json`, tested by `asks.test.ts`) and
    `.claude/agents/{reviewer,architect}.md` with the project's rules file
    named (written only where there is none: a copy is the project's, and

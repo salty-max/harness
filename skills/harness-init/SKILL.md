@@ -58,11 +58,12 @@ It writes:
 2. the tools and githooks, vendored and stamped into `harness/` (`--tools`
    to rename the folder)
 3. the hooks installed in each repository
-4. `.claude/settings.json`: asks before push, release, deploy (any path,
-   any runner), a production or project change on Vercel, a write through
-   `gh api` or `vercel api`, a repository created, edited or deleted,
-   secrets, `core.hooksPath` and `--no-verify`, merged in, never replacing
-   a key (`doctor.ts` names the template's asks a project lacks), less the
+4. `.claude/settings.json`: asks before what cannot be undone (a repository, a
+   Vercel project, deployment, variable or stored files removed, `--prod` by
+   hand) and what gets past the harness (`core.hooksPath`, `--no-verify`, the
+   GitHub token shown), merged in, never replacing a key. A push, a merge, a
+   release or a deploy through git raises none: the user's yes in the conversation is what
+   allows it (`doctor.ts` names the template's asks a project lacks), less the
    ones `[asks] skip` names (below); and the session's no-kill gate, a
    PreToolUse hook on Bash running the vendored `nokill.ts --session`
    (`templates/settings-hooks.json`: a kill by name, port or group refused in
@@ -101,8 +102,8 @@ worktrees = true    # session.ts and the child skill open every child in one
 queue = true        # optional: one check at a time on the machine, the others wait
 # queue_limit = 30  # minutes a queued run may take before q stops it (0: none); `q.ts --limit <min>` for one run
 [asks]
-# skip = ["Bash(git push *)"]   # asks of the template this project leaves out, exact strings: only when its own
-                                # safeguards stand in (a protected main). init.ts then neither merges nor keeps them.
+# skip = ["Bash(gh repo delete *)"]   # asks of the template this project leaves out, exact strings: only when its own
+                                # safeguards stand in. init.ts then neither merges nor keeps them.
                                 # A user-level ask is the user's: harness/claude-hooks/ask-push.ts keeps it per folder
 ```
 
