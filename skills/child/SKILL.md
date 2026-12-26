@@ -107,7 +107,7 @@ Write nothing for the task here: no card, no file, no helper.
      `--desktop` printed (all of it), `background` one line on the
      project's harness and where this task comes from. The model, from
      `session.models[kind]`: `sonnet` and `opusplan` start on Sonnet
-     (`claude-sonnet-5-5`), `opus` on Opus (`claude-opus-5-5`); a plan
+     (`claude-sonnet-5-6`), `opus` on Opus (`claude-opus-5-6`); a plan
      child starts on Opus. Where decisions are the child's, it starts with
      `permission_mode: "plan"`, and once the child says its plan is approved,
      `set_session_model` moves it to the kind's model (Sonnet for
@@ -262,17 +262,17 @@ children, and is the one session the user talks to. From then
 on, every new task the user asks here is opened as a child (above), and the
 session writes nothing of its own but the board.
 
-The dispatch runs on Sonnet: most of its turns are briefs, checks, pushes and
-archives, and on Opus that overhead was measurable. A session can't change
-its own model: if this one isn't on Sonnet (`opusplan` counts: it is Sonnet
-outside plan mode), say so in the same line and ask the user to switch it
-in the model menu (desktop) or with `/model sonnet` (terminal). From a
-Sonnet dispatch an Opus id is ignored, not refused (the tool never starts a
-child above its opener): the prose or plan child starts at Sonnet, and
-`set_session_model` moves it to Opus as step 4 says, the app asking the
-user for each one, so name the child and the reason in the line. A plan
-child then goes back to Sonnet once the user approved its plan (in an
-`opener` project before you relay the approval), a second
-approval. A follow-up to a child's task goes to that child (SendMessage,
+The dispatch runs on Opus at medium effort: it argues, decides and writes the
+briefs the children work from, and it writes no code. A session can't change
+its own model or effort: if this one isn't on Opus, say so in the same line
+and ask the user to switch it in the model menu (desktop) or with `/model
+opus` and `/effort medium` (terminal); when it can't tell its effort, name
+medium once and go on. From an Opus dispatch a child starts straight on the
+model of its kind. From a Sonnet one an Opus id is ignored, not refused (the
+tool never starts a child above its opener): the prose or plan child starts
+on Sonnet and `set_session_model` moves it to Opus, as step 4 says, the app
+asking the user for each one. A plan child of a code task goes to Sonnet once
+the user approved its plan (in an `opener` project before you relay the
+approval). A follow-up to a child's task goes to that child (SendMessage,
 its name), a question about where things stand is answered here (the
 children, the board, `status.ts`). It lasts until the user says otherwise.

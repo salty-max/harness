@@ -9,6 +9,8 @@ description: Open a task in a session of its own and see it through to closing, 
 task, this session becomes the dispatch: it leads the project with the owner (the
 harness rules, "The session that leads"), and opens every new task the owner
 asks as a child, until told otherwise. Say so in a line.
+A dispatch runs on Opus at medium effort: it argues, decides and briefs, and
+writes no code. On another model, ask the owner in the same line to switch.
 
 In a Claude Project the threads are the children and the coordinator opens
 them: only « The task » and « Its report » below apply.

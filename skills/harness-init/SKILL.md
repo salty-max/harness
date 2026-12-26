@@ -249,7 +249,7 @@ skeleton, the harness); the session writes what must be the project's own
    dispatch does no task itself », in the Harness section of a light project),
    so it holds after a compaction, when this skill's text is long gone. The
    child skill's model rule
-   holds: a dispatch off Sonnet says so in the same line and asks the user to
+   holds: a dispatch off Opus says so in the same line and asks the user to
    switch. When the project went
    to `~/code/<name>`, this session's folder is not the project's, so its
    children would open in the wrong place: say instead that the project's
