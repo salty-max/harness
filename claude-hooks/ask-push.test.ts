@@ -321,6 +321,20 @@ describe("what counts as a push", () => {
     ["echo $HOME/x | wc -l", "silent"],
   ];
   for (const [command, want] of cases) test(`${command.replaceAll("\n", "⏎")}: ${want}`, () => expect(run(command, dirs.gero)).toBe(want));
+  test("a test in brackets is no hidden command, and hides none", () => {
+    const none = ['[ $r = push ] && F=a; git commit -m "push later"', '[[ $r == x ]] && echo push', 'if [ $ok = 1 ]; then echo push; fi'];
+    for (const c of none) expect([c, run(c, hundo)]).toEqual([c, "silent"]);
+    const asks = ["[ $r = x ] && $G push", "[ $(git -C $x push) ]", "[ $ok = 1 ] && git -C $d push", "[abc] push", "[ $ok = 1 ] && git push --force", "[[ -n $a ]] && $G push", '[ -n "`$G push`" ]'];
+    for (const c of asks) expect([c, run(c, hundo)]).toEqual([c, "ask"]);
+    // (a plain push beside a test: no opinion, never an allow)
+    expect(run("[ $ok = 1 ] && git push", hundo)).toBe("silent");
+  });
+  test("a push held in a variable asks, however it is run", () => {
+    const asks = ['c="git push"; eval "$c"', 'c="git push"; [ $a = 1 ] && bash -c "$c"', "$D/$G push", "/usr/bin/$G push", "${G:-/usr/bin/git} push", "sudo $G push", "xargs $G push", "noglob $G push"];
+    for (const c of asks) expect([c, run(c, hundo)]).toEqual([c, "ask"]);
+    const none = ["$D/check.sh push", "grep $x push", 'eval "$c"', "sh -c 'echo $x'; echo push", 'eval "x=$y"; echo push'];
+    for (const c of none) expect([c, run(c, hundo)]).toEqual([c, "silent"]);
+  });
   test("the same alias in hundo is allowed", () => expect(run("gp", hundo)).toBe("allow"));
   const inHundo: [string, Said][] = [
     ["if git push; then echo ok; fi", "silent"],

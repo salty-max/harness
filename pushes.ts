@@ -150,6 +150,15 @@ function blockDelta(words: Word[]): number {
   return n;
 }
 
+/** Whether a program's name is a variable or a substitution, so the command it runs can't be read. `[` alone is the test command, not a glob, and a path hides its program only when its last part does (`$D/$G`, not `$D/x`). */
+const hides = (w: Word): boolean => w.dynamic && w.text !== "[" && w.text !== "[[" && /[$`*?[\]{}]/.test(w.text.slice(w.text.lastIndexOf("/") + 1));
+/** Whether a script handed to a shell or to eval runs such a command: `eval "$c"`, not `sh -c 'echo $x'`. */
+const runsHidden = (body: string): boolean =>
+  parse(body).cmds.some((c) => {
+    const first = bare(unredirected(c.words)).words[0];
+    return !!first && hides(first);
+  });
+
 /** Every push in `src`, with the folder it runs in, `state` being the folder the command starts in (moved by its cd). */
 export function pushes(src: string, state: State, home: string, out: Push[] = [], depth = 0): Push[] {
   if (depth > 6) {
@@ -173,7 +182,8 @@ export function pushes(src: string, state: State, home: string, out: Push[] = []
     }
     const name = basename(first.text);
     const moved = gitVar || state.gitVar;
-    const hidden = (first.dynamic && !first.text.includes("/")) || first.text.startsWith("=");
+    // (a `[[ a && $b ]]` is cut at its `&&`, so its second half still reads as a hidden command)
+    const hidden = hides(first) || first.text.startsWith("=");
     if (hidden) {
       // (a command that is a variable, a substitution or zsh's =git: `$G push`)
       if (mentions(src)) out.push({ dir: undefined });
@@ -216,13 +226,14 @@ export function pushes(src: string, state: State, home: string, out: Push[] = []
       // (a script read from /dev/stdin or a process substitution is a pipe's or a heredoc's, which this can't see into)
       const piped = !body && !words.slice(1).some((w) => !w.text.startsWith("-") && !w.text.startsWith("/dev/"));
       if (body && !/\$/.test(body.text)) pushes(body.text, { ...state }, home, out, depth + 1);
-      else if (body && mentions(body.text)) out.push({ dir: undefined });
+      else if (body && (mentions(body.text) || (runsHidden(body.text) && mentions(src)))) out.push({ dir: undefined });
       else if (piped && mentions(src)) out.push({ dir: undefined });
     } else if (name === "eval") {
       const rest = words.slice(1);
       const body = rest.map((w) => w.text).join(" ");
       if (rest.some((w) => w.dynamic)) {
-        if (mentions(body)) out.push({ dir: undefined });
+        // (the push may sit in the variable: `c="git push"; eval "$c"`)
+        if (mentions(body) || (runsHidden(body) && mentions(src))) out.push({ dir: undefined });
       } else pushes(body, state, home, out, depth + 1);
     } else if (/\s/.test(first.text)) {
       // (`env -S 'git push'` splits its word into a command)
@@ -237,6 +248,8 @@ export function pushes(src: string, state: State, home: string, out: Push[] = []
         if (o.sub?.text === "push" || o.sub?.text === "subtree" || o.config) out.push({ dir: undefined });
       }
       if (RUNNERS.includes(name) && words.slice(1).some((w) => TEXT.test(w.text))) out.push({ dir: undefined });
+      // (a program in a variable behind one of them: `sudo $G push`)
+      else if ([...RUNNERS, "noglob"].includes(name) && words.some((w, n) => n > 0 && w.dynamic && words.slice(n + 1).some((x) => x.text === "push"))) out.push({ dir: undefined });
     }
   }
   return out;
