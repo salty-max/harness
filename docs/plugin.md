@@ -214,6 +214,23 @@ particular there:
   "Requested by" line too, which links to the Project's thread; the platform's hidden
   attribution comment stays.
 
+In Marrow, a C engine with a Mac and a Windows build, one small card went from a cloud thread to
+a local thread on the owner's Mac:
+
+- The cloud thread wrote the change, passed `harness check` and opened the pull request 3
+  minutes after claiming the card. The pull request's check took 64 seconds on GitHub.
+- The coordinator does not open a local thread by itself. It said it could not, then opened one
+  as soon as the owner sent, in the Project, the message it had written for them. So each card
+  with a local step costs the owner one message, and waits for it.
+- The local thread started in the folder above the repository, was given the rules, and found
+  the gates on, in the main checkout and in a new worktree.
+- A plugin installed on both the Claude account and the computer runs at the account's version
+  in a local thread: it ran 0.2.2 with 0.2.3 installed on the computer. `harness status` names
+  the version.
+- A new worktree starts with no build. Marrow's full local CI took 43 minutes there, against
+  4 minutes 16 seconds in the main checkout. A project with a heavy build needs a cache its
+  worktrees share before it works this way.
+
 Not verified, each with the probe that settles it:
 
 - The gates after a clear: `harness status` after one.
