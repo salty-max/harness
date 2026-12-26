@@ -117,9 +117,12 @@ Write nothing for the task here: no card, no file, no helper.
      The tool takes only this session's model or a cheaper one: after an
      Opus start, `get_session`
      on the child, and if it isn't on Opus, `set_session_model` to the Opus
-     id (the app asks the user: say why in a line). A project that sets its
-     models in `.claude/settings.json` needs no model passed, but passing
-     the same one does no harm. It shows in the sidebar under this
+     id (the app asks the user: say why in a line). Always pass the model:
+     without one the child takes this session's, so a code child would run on
+     the dispatch's Opus. Effort is inherited too, and can't start above this
+     session's: a child of judgment (prose, a plan, security) goes to `high`
+     with `set_session_effort` right after its start when this session is
+     below it (the app may ask the user). It shows in the sidebar under this
      session. The app starts one only on a turn the user typed (`/child`
      always is): on a turn another session's message or an event began, it
      refuses, so propose it instead (`initiation: "own_initiative"`, the
@@ -263,12 +266,12 @@ on, every new task the user asks here is opened as a child (above), and the
 session writes nothing of its own but the board.
 
 The dispatch runs on Opus at medium effort: it argues, decides and writes the
-briefs the children work from, and it writes no code. A session can't change
+briefs the children work from, and it writes no code, a small fix aside. A session can't change
 its own model or effort: if this one isn't on Opus, say so in the same line
 and ask the user to switch it in the model menu (desktop) or with `/model
 opus` and `/effort medium` (terminal); when it can't tell its effort, name
 medium once and go on. From an Opus dispatch a child starts straight on the
-model of its kind. From a Sonnet one an Opus id is ignored, not refused (the
+model of its kind, passed by name. From a Sonnet one an Opus id is ignored, not refused (the
 tool never starts a child above its opener): the prose or plan child starts
 on Sonnet and `set_session_model` moves it to Opus, as step 4 says, the app
 asking the user for each one. A plan child of a code task goes to Sonnet once

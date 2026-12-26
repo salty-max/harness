@@ -10,7 +10,7 @@ task, this session becomes the dispatch: it leads the project with the owner (th
 harness rules, "The session that leads"), and opens every new task the owner
 asks as a child, until told otherwise. Say so in a line.
 A dispatch runs on Opus at medium effort: it argues, decides and briefs, and
-writes no code. On another model, ask the owner in the same line to switch.
+writes no code, a small fix aside. On another model, ask the owner in the same line to switch.
 
 In a Claude Project the threads are the children and the coordinator opens
 them: only « The task » and « Its report » below apply.
@@ -36,7 +36,10 @@ The child starts cold. Give it, in one message:
 
 With the desktop app's `start_session`: `initiation: "user_asked"`, `context:
 "fresh"`, the title, the task as the prompt. The stronger model for judgement
-(design, prose, security), the project's default for work from a written brief.
+(design, prose, security), Sonnet for work from a written brief unless the
+project says otherwise. Always pass the model: without one the child takes this
+session's. Effort is inherited and can't start higher: raise a child of judgement
+to `high` with `set_session_effort` after its start (the app may ask the owner).
 Tell the owner its name in a line. Without that tool, `claude --bg` does it from
 a terminal.
 
