@@ -207,7 +207,8 @@ particular there:
   same card. Punaise sees one client for all the threads, so a claim looks like each one's own.
 - A merge is picked up without a word from the owner: a thread asked to lead finds the pull
   request merged, moves its card to done, which releases the claim and frees the next card, and
-  a second thread takes that one up to review. Neither asked permission for a write on the
+  a second thread takes that one up to review. A later merge had its card in done within 30
+  seconds. Neither asked permission for a write on the
   board, the owner having approved them all earlier in the same Project.
 - `pr-text.yml` cleans a thread's own pull request seconds after it opens. It takes out the
   "Requested by" line too, which links to the Project's thread; the platform's hidden

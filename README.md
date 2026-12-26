@@ -41,7 +41,7 @@ Design and the reasoning: `docs/design.md`. Config: `harness.toml`.
 **On trial: the harness as a plugin** (`plugin/`, `docs/plugin.md`): the git gates, one
 check command and the session rules installed once in Claude Code, with nothing copied into a
 project but a `harness.toml` that says `version = 2`.
-`/plugin install harness --marketplace salty-max/harness`.
+`/plugin install harness --marketplace jellycat-io/harness`.
 
 ## Adopt it
 
